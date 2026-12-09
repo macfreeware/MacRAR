@@ -96,7 +96,7 @@ struct SettingsView: View {
             FinderMenuSection()
         }
         .formStyle(.grouped)
-        .frame(height: 560)
+        .frame(height: 620)   // menü düzeni önizlemeleri ve açıklama kaydırmadan görünsün
     }
 
     // MARK: Dosya türleri
@@ -195,6 +195,7 @@ struct FinderMenuSection: View {
     @State private var busy = false
     @State private var needsRestart = false
     @State private var message: String?
+    @AppStorage(FinderMenuStyle.defaultsKey) private var menuStyle = FinderMenuStyle.default.rawValue
 
     var body: some View {
         Section {
@@ -206,6 +207,9 @@ struct FinderMenuSection: View {
                 }
             }
             .disabled(busy || state == .missing || state == .unknown)
+
+            FinderMenuStylePicker(selection: $menuStyle)
+                .onChange(of: menuStyle) { AppModel.shared.publishFinderState() }
 
             if needsRestart {
                 HStack {
@@ -219,7 +223,7 @@ struct FinderMenuSection: View {
         } header: {
             Text("Sağ tık menüsü")
         } footer: {
-            Text("Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder.")
+            Text("Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder. Menü düzeni değişikliği bir sonraki sağ tıklamada görünür.")
         }
         .task { state = await AboutView.probeFinderExtension() }
     }

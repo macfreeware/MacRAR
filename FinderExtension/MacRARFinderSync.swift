@@ -5,13 +5,36 @@ import FinderSync
 /// Eklenti korumalı (sandbox) çalışır: dosyalara dokunmaz, yalnızca seçilen yolları uygulamaya iletir.
 /// Menü içeriği `FinderIntegration` (MacRARCore ile ortak kaynak) tarafından seçime göre belirlenir.
 final class MacRARFinderSync: FIFinderSync {
-    /// Menü girdilerinin yanında gösterilen küçük uygulama simgesi.
-    private static let icon: NSImage? = {
-        guard let url = Bundle.main.url(forResource: "MenuIcon", withExtension: "png"),
-              let image = NSImage(contentsOf: url) else { return nil }
-        image.size = NSSize(width: 16, height: 16)
-        return image
+    /// Logodan tek renkli simge (scripts/make_menu_icon.swift; siyah, saydam zemin).
+    private static let glyph: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "MenuIcon", withExtension: "pdf") else { return nil }
+        return NSImage(contentsOf: url)
     }()
+
+    /// Menü girdisinin yanındaki simge, o anki temanın metin renginde.
+    /// Finder eklentiden gelen görüntünün `isTemplate` işaretini korumuyor (siyah çizim koyu menüde soluk gri
+    /// görünüyor); bu yüzden simge her menü açılışında temaya göre açık ya da koyu renge boyanır.
+    private static func icon() -> NSImage? {
+        guard let glyph else { return nil }
+        let dark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let color = dark ? NSColor.white : NSColor(white: 0, alpha: 0.85)
+        let points = NSSize(width: 16, height: 16)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        let rect = NSRect(x: 0, y: 0, width: 32, height: 32)   // bağlam piksel biriminde
+        glyph.draw(in: rect)
+        color.set()
+        rect.fill(using: .sourceAtop)
+        NSGraphicsContext.restoreGraphicsState()
+        rep.size = points   // 32 piksel / 16 pt: Retina'da keskin
+        let image = NSImage(size: points)
+        image.addRepresentation(rep)
+        return image
+    }
 
     override init() {
         super.init()
@@ -28,14 +51,28 @@ final class MacRARFinderSync: FIFinderSync {
         // Menü, uygulamada seçilen dilde (Ayarlar ▸ Genel ▸ Dil); sistem dili seçiliyse eklentinin kendi dili.
         let bundle = FinderState.readLanguage().flatMap { Bundle.main.path(forResource: $0, ofType: "lproj") }
             .flatMap(Bundle.init(path:)) ?? .main
-        for item in FinderIntegration.menuItems(for: urls, canCompressRAR: canRAR, bundle: bundle) {
+        // Düzen (Ayarlar ▸ Finder ▸ Sağ tık menüsü): tek "MacRAR ▸" alt menüsü (varsayılan) ya da ayrı satırlar.
+        let grouped = FinderState.readMenuStyle() == .submenu
+        let items = FinderIntegration.menuItems(for: urls, canCompressRAR: canRAR, prefixed: !grouped, bundle: bundle)
+        let icon = Self.icon()
+        let target: NSMenu
+        if grouped {
+            let parent = NSMenuItem(title: "MacRAR", action: nil, keyEquivalent: "")
+            parent.image = icon
+            target = NSMenu(title: "MacRAR")
+            parent.submenu = target
+            menu.addItem(parent)
+        } else {
+            target = menu
+        }
+        for item in items {
             let mi = NSMenuItem(title: item.title, action: #selector(run(_:)), keyEquivalent: "")
             mi.target = self
             // Finder menü öğesini eklentiye geri gönderirken `representedObject` alanını TAŞIMIYOR;
             // yalnızca `tag` ve başlık ulaşır. Bu yüzden eylem, `allCases` içindeki sırasıyla iletilir.
             mi.tag = FinderAction.allCases.firstIndex(of: item.action) ?? -1
-            mi.image = Self.icon
-            menu.addItem(mi)
+            if !grouped { mi.image = icon }   // alt menüde simge yalnızca üst girdide
+            target.addItem(mi)
         }
         return menu
     }

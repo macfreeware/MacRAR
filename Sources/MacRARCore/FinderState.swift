@@ -1,5 +1,16 @@
 import Foundation
 
+/// Finder sağ tık menüsünde MacRAR girdilerinin düzeni.
+public enum FinderMenuStyle: String, CaseIterable, Sendable {
+    /// Tek bir "MacRAR ▸" alt menüsü (varsayılan).
+    case submenu
+    /// Her girdi ana menüde, "MacRAR · " ön ekiyle ayrı satır.
+    case flat
+
+    public static let defaultsKey = "finderMenuStyle"
+    public static let `default`: FinderMenuStyle = .submenu
+}
+
 /// Uygulamanın Finder eklentisine bıraktığı durum bilgisi (`~/Library/Application Support/MacRAR/finder.state`).
 ///
 /// Eklenti korumalı (sandbox) çalıştığından `rar`'ın kurulu olup olmadığını kendisi güvenle belirleyemez; uygulama araçları
@@ -12,14 +23,15 @@ public enum FinderState {
         FinderToken.directoryURL(home: home).appendingPathComponent(fileName)
     }
 
-    /// `rar`'ın (RAR oluşturabilen araç) varlığını ve uygulamada seçilen arayüz dilini (nil: sistem dili) yazar.
+    /// `rar`'ın (RAR oluşturabilen araç) varlığını, uygulamada seçilen arayüz dilini (nil: sistem dili) ve menü düzenini yazar.
     /// Klasör yoksa (uygulama henüz ilk açılış hazırlığını yapmadı ya da testler) hiçbir şey oluşturmaz. Başarıyı döndürür.
     @discardableResult
-    public static func writeCanCompressRAR(_ value: Bool, language: String? = nil, home: URL = FinderToken.realHome()) -> Bool {
+    public static func writeCanCompressRAR(_ value: Bool, language: String? = nil, menuStyle: FinderMenuStyle = .default,
+                                           home: URL = FinderToken.realHome()) -> Bool {
         let dir = FinderToken.directoryURL(home: home)
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return false }
-        let data = Data(("rar=\(value ? 1 : 0)\n" + (language.map { "lang=\($0)\n" } ?? "")).utf8)
+        let data = Data(("rar=\(value ? 1 : 0)\n" + (language.map { "lang=\($0)\n" } ?? "") + "menu=\(menuStyle.rawValue)\n").utf8)
         return (try? data.write(to: fileURL(home: home), options: .atomic)) != nil
     }
 
@@ -43,6 +55,17 @@ public enum FinderState {
             if l.hasPrefix("lang="), l.count > 5 { return String(l.dropFirst(5)) }
         }
         return nil
+    }
+
+    /// Uygulamada seçilen menü düzeni; dosya yoksa ya da değer tanınmıyorsa varsayılan (tek alt menü).
+    public static func readMenuStyle(home: URL = FinderToken.realHome()) -> FinderMenuStyle {
+        guard let data = try? Data(contentsOf: fileURL(home: home)),
+              let text = String(data: data, encoding: .utf8) else { return .default }
+        for line in text.split(separator: "\n") {
+            let l = line.trimmingCharacters(in: .whitespaces)
+            if l.hasPrefix("menu=") { return FinderMenuStyle(rawValue: String(l.dropFirst(5))) ?? .default }
+        }
+        return .default
     }
 
     /// Eklentinin (uygulama çalışmasa da) bakabileceği bilinen `rar` konumları.

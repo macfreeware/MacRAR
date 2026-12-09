@@ -97,6 +97,7 @@
 "aynı" = "aynı";
 "Aynı" = "Aynı";
 "Aynı yola sahip dosyalarda listedeki SON arşivin dosyası kullanılır:\n\n%@%@" = "Aynı yola sahip dosyalarda listedeki SON arşivin dosyası kullanılır:\n\n%@%@";
+"Ayrı satırlar" = "Ayrı satırlar";
 "Ayrıntılar" = "Ayrıntılar";
 "Aç" = "Aç";
 "Aç (arşiv adıyla klasöre)" = "Aç (arşiv adıyla klasöre)";
@@ -217,7 +218,7 @@
 "Finder yeniden başlatıldı." = "Finder yeniden başlatıldı.";
 "Finder yeniden başlatıldı. Bir dosyaya sağ tıklayıp MacRAR girdilerine bakın." = "Finder yeniden başlatıldı. Bir dosyaya sağ tıklayıp MacRAR girdilerine bakın.";
 "Finder'ı yeniden başlat" = "Finder'ı yeniden başlat";
-"Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder." = "Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder.";
+"Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder. Menü düzeni değişikliği bir sonraki sağ tıklamada görünür." = "Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder. Menü düzeni değişikliği bir sonraki sağ tıklamada görünür.";
 "Finder’da Göster" = "Finder’da Göster";
 "Finder’ı yeniden başlat" = "Finder’ı yeniden başlat";
 "GB" = "GB";
@@ -353,6 +354,7 @@
 "MacRAR’ı Kaldır…" = "MacRAR’ı Kaldır…";
 "Masaüstü" = "Masaüstü";
 "MB" = "MB";
+"Menü düzeni" = "Menü düzeni";
 "Menü görünmüyorsa Finder'ın bir kez yeniden başlaması gerekir" = "Menü görünmüyorsa Finder'ın bir kez yeniden başlaması gerekir";
 "Normal" = "Normal";
 "Normal (deflate)" = "Normal (deflate)";
@@ -480,6 +482,7 @@
 "TAMAMLANDI" = "TAMAMLANDI";
 "TAR.GZ arşivleri" = "TAR.GZ arşivleri";
 "Taşınamadı" = "Taşınamadı";
+"Tek grup" = "Tek grup";
 "Tercihler, Finder gizli anahtarı ve Kurulum Yardımcısı’nın indirdiği rar/unrar (~/Library/Application Support/MacRAR)." = "Tercihler, Finder gizli anahtarı ve Kurulum Yardımcısı’nın indirdiği rar/unrar (~/Library/Application Support/MacRAR).";
 "Ters eğik çizgi (\\) içeren adlar ZIP’te yeniden adlandırılamaz veya taşınamaz." = "Ters eğik çizgi (\\) içeren adlar ZIP’te yeniden adlandırılamaz veya taşınamaz.";
 "Tire ( - )" = "Tire ( - )";
@@ -550,6 +553,7 @@
 "ZIP’e Sıkıştır" = "ZIP’e Sıkıştır";
 "ZIP’e Sıkıştır (ad.zip)" = "ZIP’e Sıkıştır (ad.zip)";
 "ZIP’e Sıkıştır (zaman damgalı)" = "ZIP’e Sıkıştır (zaman damgalı)";
+"Zstandard arşivleri" = "Zstandard arşivleri";
 "Çok parçalı" = "Çok parçalı";
 "Çöp Kutusu’na Taşı" = "Çöp Kutusu’na Taşı";
 "Çöp Kutusu’na taşınsın mı?" = "Çöp Kutusu’na taşınsın mı?";

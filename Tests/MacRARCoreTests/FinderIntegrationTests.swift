@@ -120,6 +120,27 @@ final class FinderIntegrationTests: XCTestCase {
         XCTAssertNil(FinderState.readCanCompressRAR(home: home), "bozuk dosya bilinmiyor sayılmalı")
     }
 
+    func testMenuStyleDefaultsToSubmenuAndRoundTrips() throws {
+        let home = try tempHome(); defer { try? FileManager.default.removeItem(at: home) }
+        XCTAssertEqual(FinderState.readMenuStyle(home: home), .submenu, "dosya yoksa tek grup")
+        FinderState.writeCanCompressRAR(true, language: "en", menuStyle: .flat, home: home)
+        XCTAssertEqual(FinderState.readMenuStyle(home: home), .flat)
+        XCTAssertEqual(FinderState.readLanguage(home: home), "en")
+        XCTAssertEqual(FinderState.readCanCompressRAR(home: home), true)
+        FinderState.writeCanCompressRAR(true, home: home)
+        XCTAssertEqual(FinderState.readMenuStyle(home: home), .submenu)
+        try "rar=1\nmenu=bilinmeyen\n".write(to: FinderState.fileURL(home: home), atomically: true, encoding: .utf8)
+        XCTAssertEqual(FinderState.readMenuStyle(home: home), .submenu, "tanınmayan değer varsayılana düşmeli")
+    }
+
+    func testMenuItemTitlesWithoutPrefixForSubmenu() {
+        let flat = FinderIntegration.menuItems(for: [url("/a/not.txt")])
+        let grouped = FinderIntegration.menuItems(for: [url("/a/not.txt")], prefixed: false)
+        XCTAssertEqual(flat.map(\.action), grouped.map(\.action))
+        XCTAssertTrue(flat.allSatisfy { $0.title.hasPrefix("MacRAR · ") })
+        XCTAssertFalse(grouped.contains { $0.title.contains("MacRAR") })
+    }
+
     func testFinderStateDoesNotCreateTheDirectory() {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("macrar-nostate-\(UUID().uuidString)")
         XCTAssertFalse(FinderState.writeCanCompressRAR(true, home: home))

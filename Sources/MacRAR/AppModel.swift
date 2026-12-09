@@ -156,7 +156,9 @@ final class AppModel {
     /// Finder eklentisi, rar yokken RAR sıkıştırma girdilerini gizlemek için bu durumu okur (bkz. FinderState).
     func publishFinderState() {
         let language = AppLanguage.saved
-        FinderState.writeCanCompressRAR(tools.canWriteRAR, language: language == .system ? nil : language.rawValue)
+        let style = UserDefaults.standard.string(forKey: FinderMenuStyle.defaultsKey).flatMap(FinderMenuStyle.init(rawValue:)) ?? .default
+        FinderState.writeCanCompressRAR(tools.canWriteRAR, language: language == .system ? nil : language.rawValue,
+                                        menuStyle: style)
     }
 
     // MARK: - Türetilmiş durum

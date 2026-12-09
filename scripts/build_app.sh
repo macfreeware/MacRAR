@@ -56,7 +56,8 @@ for lproj in Resources/*.lproj; do
   cp "$lproj"/Localizable.* "$EXT/Contents/Resources/$lang/"
   cp "Resources/FinderExtension/$lang/InfoPlist.strings" "$EXT/Contents/Resources/$lang/"
 done
-sips -z 64 64 build/icon_1024.png --out "$EXT/Contents/Resources/MenuIcon.png" >/dev/null
+# Sağ tık menüsü simgesi: logodan tek renkli şablon (vektör); rengini menü belirler.
+swift scripts/make_menu_icon.swift "$EXT/Contents/Resources/MenuIcon.pdf"
 
 # Gizli anahtar derleme sırasında ÜRETİLMEZ: her kurulumda uygulama ilk açılışta kendi anahtarını
 # ~/Library/Application Support/MacRAR/finder.token dosyasına yazar (bkz. FinderToken.swift).

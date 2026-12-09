@@ -52,9 +52,11 @@ public enum FinderIntegration {
     /// Seçilen öğeler için sağ tık menüsü. Hepsi arşivse çıkarma, aksi halde sıkıştırma girdileri.
     /// `canCompressRAR` false ise (rar kurulu değil) RAR sıkıştırma girdileri gösterilmez; ZIP ve "Arşive Ekle…" kalır.
     /// `bundle`: menü metinlerinin çevirisi (eklenti, uygulamada seçilen dili `FinderState` üzerinden okur).
-    public static func menuItems(for urls: [URL], canCompressRAR: Bool = true, bundle: Bundle = .main) -> [FinderMenuItem] {
+    /// `prefixed`: düz menüde her başlığın önüne "MacRAR · " eklenir; alt menüde (zaten "MacRAR" altında) eklenmez.
+    public static func menuItems(for urls: [URL], canCompressRAR: Bool = true, prefixed: Bool = true,
+                                 bundle: Bundle = .main) -> [FinderMenuItem] {
         guard !urls.isEmpty else { return [] }
-        let prefix = "MacRAR · "
+        let prefix = prefixed ? "MacRAR · " : ""
         if urls.allSatisfy({ ArchiveTypes.isArchive($0) }) {
             var items = [
                 FinderMenuItem(.open, prefix + String(localized: "Aç", bundle: bundle)),

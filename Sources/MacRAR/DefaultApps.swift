@@ -20,6 +20,8 @@ enum DefaultApps {
         Kind(id: "org.7-zip.7-zip-archive", title: String(localized: "7-Zip arşivleri"), ext: "7z", primary: true),
         Kind(id: "public.zip-archive", title: String(localized: "ZIP arşivleri"), ext: "zip", primary: false),
         Kind(id: "org.gnu.gnu-zip-tar-archive", title: String(localized: "TAR.GZ arşivleri"), ext: "tgz", primary: false),
+        // Tür tanımı MacRAR'ın Info.plist'inde (macOS'ta .zst için yerleşik tür yok).
+        Kind(id: "local.macrar.zstd-archive", title: String(localized: "Zstandard arşivleri"), ext: "zst", primary: false),
     ]
 
     struct Current: Equatable {

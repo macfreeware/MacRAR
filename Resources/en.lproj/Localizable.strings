@@ -90,6 +90,7 @@
 "aynı" = "identical";
 "Aynı" = "Identical";
 "Aynı yola sahip dosyalarda listedeki SON arşivin dosyası kullanılır:\n\n%@%@" = "For files with the same path, the file from the LAST archive in the list is used:\n\n%@%@";
+"Ayrı satırlar" = "Separate items";
 "Ayrıntılar" = "Details";
 "Aç" = "Open";
 "Aç (arşiv adıyla klasöre)" = "Extract (to a folder named after the archive)";
@@ -210,7 +211,7 @@
 "Finder yeniden başlatıldı." = "Finder was restarted.";
 "Finder yeniden başlatıldı. Bir dosyaya sağ tıklayıp MacRAR girdilerine bakın." = "Finder was restarted. Right-click a file and look for the MacRAR items.";
 "Finder'ı yeniden başlat" = "Restart Finder";
-"Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder." = "When you right-click a file or folder in Finder, MacRAR items (Add to Archive, Extract Here…) appear. If you turn this off they disappear; the MacRAR app keeps working.";
+"Finder’da bir dosya veya klasöre sağ tıklayınca MacRAR girdileri (Arşive Ekle, Buraya Aç…) görünür. Kapatırsanız bu girdiler kaybolur; MacRAR uygulaması çalışmaya devam eder. Menü düzeni değişikliği bir sonraki sağ tıklamada görünür." = "When you right-click a file or folder in Finder, MacRAR items (Add to Archive, Extract Here…) appear. If you turn this off they disappear; the MacRAR app keeps working. A change of menu layout shows up the next time you right-click.";
 "Finder’da Göster" = "Show in Finder";
 "Finder’ı yeniden başlat" = "Restart Finder";
 "GB" = "GB";
@@ -344,6 +345,7 @@
 "MacRAR’ı Kaldır…" = "Uninstall MacRAR…";
 "Masaüstü" = "Desktop";
 "MB" = "MB";
+"Menü düzeni" = "Menu layout";
 "Menü görünmüyorsa Finder'ın bir kez yeniden başlaması gerekir" = "If the menu does not appear, Finder needs to restart once";
 "Normal" = "Normal";
 "Normal (deflate)" = "Normal (deflate)";
@@ -469,6 +471,7 @@
 "TAMAMLANDI" = "DONE";
 "TAR.GZ arşivleri" = "TAR.GZ archives";
 "Taşınamadı" = "Could not move";
+"Tek grup" = "One group";
 "Tercihler, Finder gizli anahtarı ve Kurulum Yardımcısı’nın indirdiği rar/unrar (~/Library/Application Support/MacRAR)." = "Preferences, the Finder secret key and the rar/unrar downloaded by the Setup Assistant (~/Library/Application Support/MacRAR).";
 "Ters eğik çizgi (\\) içeren adlar ZIP’te yeniden adlandırılamaz veya taşınamaz." = "Names containing a backslash (\\) cannot be renamed or moved in a ZIP.";
 "Tire ( - )" = "Hyphen ( - )";
@@ -539,6 +542,7 @@
 "ZIP’e Sıkıştır" = "Compress to ZIP";
 "ZIP’e Sıkıştır (ad.zip)" = "Compress to ZIP (name.zip)";
 "ZIP’e Sıkıştır (zaman damgalı)" = "Compress to ZIP (timestamped)";
+"Zstandard arşivleri" = "Zstandard archives";
 "Çok parçalı" = "Multi-volume";
 "Çöp Kutusu’na Taşı" = "Move to Trash";
 "Çöp Kutusu’na taşınsın mı?" = "Move to the Trash?";
