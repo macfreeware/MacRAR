@@ -168,13 +168,13 @@ final class IntegrationTests: XCTestCase {
         XCTAssertTrue(listing.info.isVolume)
     }
 
-    // MARK: libarchive (zip / 7z / tar.gz)
+    // MARK: libarchive (zip / 7z / tar.gz / tar.xz / tar.zst)
 
     func testLibarchiveFormatsRoundTrip() async throws {
         try XCTSkipUnless(tools.bsdtar != nil, "bsdtar yok")
         let src = try makeSource()
 
-        for fmt in [ArchiveFormat.zip, .sevenZip, .tarGz, .tarBz2] {
+        for fmt in [ArchiveFormat.zip, .sevenZip, .tarGz, .tarBz2, .tarXz, .tarZst] {
             let archive = tmp.appendingPathComponent("a-\(fmt.rawValue).\(fmt.fileExtension)")
             var opts = CompressOptions(archive: archive, sources: [src])
             opts.format = fmt

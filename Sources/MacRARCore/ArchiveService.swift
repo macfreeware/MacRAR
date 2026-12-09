@@ -270,6 +270,7 @@ public final class ArchiveService: Sendable {
         case .tarGz: args = ["-czvf", o.archive.path]
         case .tarBz2: args = ["-cjvf", o.archive.path]
         case .tarXz: args = ["-cJvf", o.archive.path]
+        case .tarZst: args = ["--zstd", "-cvf", o.archive.path]
         default: throw ArchiveError.unsupported(String(localized: "Desteklenmeyen biçim."))
         }
         try? FileManager.default.removeItem(at: o.archive) // bsdtar mevcut dosyanın üstüne yazar

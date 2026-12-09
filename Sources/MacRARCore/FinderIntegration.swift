@@ -3,7 +3,7 @@ import Foundation
 /// Arşiv dosyası uzantıları (yalnızca ad üzerinden; eklenti korumalı olduğundan dosya içeriğini okuyamaz).
 public enum ArchiveTypes {
     public static let extensions: Set<String> = [
-        "rar", "zip", "7z", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "lz", "lzma", "zst",
+        "rar", "zip", "7z", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "lz", "lzma", "zst", "tzst",
         "cab", "iso", "cpio", "xar", "lha", "lzh", "cbr", "cbz", "jar", "war",
     ]
 

@@ -358,6 +358,7 @@ struct AddSheet: View {
         case .tarGz: return "TAR.GZ"
         case .tarBz2: return "TAR.BZ2"
         case .tarXz: return "TAR.XZ"
+        case .tarZst: return "TAR.ZST"
         }
     }
 

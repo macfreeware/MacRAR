@@ -76,8 +76,11 @@
                 <string>r00</string><string>r01</string>
                 <string>zip</string>
                 <string>tar</string><string>gz</string><string>tgz</string>
-                <string>bz2</string><string>tbz2</string><string>xz</string><string>txz</string>
+                <string>bz2</string><string>tbz</string><string>tbz2</string><string>xz</string><string>txz</string>
+                <string>zst</string><string>tzst</string><string>lz</string><string>lzma</string>
                 <string>cab</string><string>iso</string><string>cbr</string><string>cbz</string>
+                <string>jar</string><string>war</string><string>cpio</string><string>xar</string>
+                <string>lha</string><string>lzh</string>
             </array>
         </dict>
     </array>

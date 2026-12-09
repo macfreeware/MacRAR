@@ -121,7 +121,7 @@ public enum CompressionMethod: Int, CaseIterable, Sendable {
 }
 
 public enum ArchiveFormat: String, CaseIterable, Sendable, Identifiable {
-    case rar5, rar4, zip, sevenZip, tarGz, tarBz2, tarXz
+    case rar5, rar4, zip, sevenZip, tarGz, tarBz2, tarXz, tarZst
 
     public var id: String { rawValue }
 
@@ -133,6 +133,7 @@ public enum ArchiveFormat: String, CaseIterable, Sendable, Identifiable {
         case .tarGz: return "tar.gz"
         case .tarBz2: return "tar.bz2"
         case .tarXz: return "tar.xz"
+        case .tarZst: return "tar.zst"
         }
     }
 
