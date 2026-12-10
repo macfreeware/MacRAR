@@ -95,7 +95,8 @@ final class UpdateTests: XCTestCase {
         let script = UpdateInfo.relaunchScript(processID: 4242)
         var cursor = script.startIndex
         for step in ["kill -0 4242", "lsregister -f \"$0\"", "pluginkit -a \"$0/Contents/PlugIns/MacRARFinder.appex\"", "pbs -update",
-                     "if [ \"$1\" = \"1\" ]", "pluginkit -e use -i local.macrar.app.FinderSync", "killall MacRARFinder", "fi", "open \"$0\""] {
+                     "if [ \"$1\" = \"1\" ]", "killall MacRARFinder", "pluginkit -e ignore -i local.macrar.app.FinderSync",
+                     "pluginkit -e use -i local.macrar.app.FinderSync", "fi", "open \"$0\""] {
             let r = try XCTUnwrap(script.range(of: step, range: cursor..<script.endIndex), step)
             cursor = r.upperBound
         }

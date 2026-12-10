@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.onQuickSessionEnd = { NSApp.terminate(nil) }
         AppModel.shared.startUIWatcher()
         UpdateController.shared.startAutomaticChecks()
+        Task { await SetupAssistant.refreshFinderExtensionAfterUpdate() }
         // Alt süreçlere yazarken kapanan boru uygulamayı düşürmesin.
         signal(SIGPIPE, SIG_IGN)
         // `swift run` ile paketlenmeden başlatılsa da normal bir uygulama gibi davran.

@@ -97,6 +97,7 @@ public enum UpdateInfo {
     /// Uygulama kapanınca çalışan kabuk komutu: `$0` yeni uygulamanın yolu, `$1` Finder eklentisi etkinse "1".
     /// Eski eklenti süreci eski paketin dosyalarına bağlı kalır ve menü kaybolur; bu yüzden yeni paket sisteme tanıtılır
     /// ve eklenti yeniden başlatılır. Kullanıcı eklentiyi kapattıysa açılmaz.
+    /// Eklenti zaten etkinken `-e use` değişiklik sayılmaz ve süreci başlatmaz; bu yüzden önce kapatılıp sonra açılır.
     public static func relaunchScript(processID: Int32) -> String {
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
         return """
@@ -105,8 +106,10 @@ public enum UpdateInfo {
         /usr/bin/pluginkit -a "$0/\(finderExtensionPath)"
         /System/Library/CoreServices/pbs -update
         if [ "$1" = "1" ]; then
-          /usr/bin/pluginkit -e use -i \(AppRemoval.finderExtensionID)
           /usr/bin/killall MacRARFinder
+          /usr/bin/pluginkit -e ignore -i \(AppRemoval.finderExtensionID)
+          sleep 1
+          /usr/bin/pluginkit -e use -i \(AppRemoval.finderExtensionID)
         fi
         /usr/bin/open "$0"
         """

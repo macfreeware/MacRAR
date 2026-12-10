@@ -29,6 +29,20 @@ enum SetupAssistant {
         return r.exitCode == 0
     }
 
+    /// Yeni bir sürüm ilk kez açıldığında, etkin olan Finder eklentisini bir kez kapatıp açar.
+    /// Güncelleme sonrası eklenti süreci kendiliğinden başlamayabiliyor (1.4.1 ve öncesinin güncelleme betiği
+    /// zaten etkin eklentiye yalnızca `-e use` diyordu; bu değişiklik sayılmıyor) ve Finder menüsü kayboluyordu.
+    static func refreshFinderExtensionAfterUpdate(defaults: UserDefaults = .standard) async {
+        let key = "finderExtensionRefreshedVersion"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard !version.isEmpty, defaults.string(forKey: key) != version else { return }
+        defaults.set(version, forKey: key)
+        guard await AboutView.probeFinderExtension() == .enabled else { return }
+        _ = await setFinderExtension(enabled: false)
+        try? await Task.sleep(for: .seconds(1))
+        _ = await setFinderExtension(enabled: true)
+    }
+
     /// Finder'ı yeniden başlatır (eklenti menüsünün görünmesi için gerekli).
     static func restartFinder() async {
         _ = try? await ProcessRunner.run(URL(fileURLWithPath: "/usr/bin/killall"), ["Finder"])
