@@ -58,14 +58,17 @@ public enum FinderIntegration {
         guard !urls.isEmpty else { return [] }
         let prefix = prefixed ? "MacRAR · " : ""
         if urls.allSatisfy({ ArchiveTypes.isArchive($0) }) {
+            // Aynı çok parçalı RAR'ın parçaları tek arşiv sayılır (eklenti diske bakamaz; yalnızca adlar).
+            let archives = RarVolumes.collapse(urls, exists: { _ in false })
             var items = [
                 FinderMenuItem(.open, prefix + String(localized: "Aç", bundle: bundle)),
                 FinderMenuItem(.extractDialog, prefix + String(localized: "Dosyaları Çıkar…", bundle: bundle)),
                 FinderMenuItem(.extractHere, prefix + String(localized: "Buraya Çıkar", bundle: bundle)),
             ]
-            if urls.count == 1 {
-                var base = urls[0].deletingPathExtension().lastPathComponent
+            if archives.count == 1 {
+                var base = archives[0].deletingPathExtension().lastPathComponent
                 if base.lowercased().hasSuffix(".tar") { base = String(base.dropLast(4)) }
+                if let v = RarVolumes.volume(of: archives[0]) { base = v.baseName }
                 items.append(FinderMenuItem(.extractFolder, prefix + String(localized: "“\(base)/” klasörüne Çıkar", bundle: bundle)))
             } else {
                 items.append(FinderMenuItem(.extractFolder, prefix + String(localized: "Her birini kendi klasörüne Çıkar", bundle: bundle)))

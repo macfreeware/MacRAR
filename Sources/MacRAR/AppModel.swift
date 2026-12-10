@@ -297,7 +297,8 @@ final class AppModel {
     // MARK: - Arşiv açma / kapama
 
     func openArchive(_ url: URL) {
-        Task { await loadArchive(url) }
+        // Çok parçalı RAR'ın sonraki bir parçası açılırsa ilk parçadan açılır (adı ve listesi tam olsun).
+        Task { await loadArchive(RarVolumes.firstVolume(of: url)) }
     }
 
     /// Arşivi okuyup oturumu başlatır (gerekirse parola sorar).
@@ -906,7 +907,7 @@ final class AppModel {
             bringToFront()
             openArchive(files[0])
         case .extractDialog:
-            let archives = files.filter { ArchiveTypes.isArchive($0) || ArchiveService.engine(for: $0) == .rar }
+            let archives = RarVolumes.collapse(files.filter { ArchiveTypes.isArchive($0) || ArchiveService.engine(for: $0) == .rar })
             guard let first = archives.first else { return }
             sheet = .extract(ExtractRequest(archives: archives, selectedRows: [],
                                             defaultDestination: first.deletingLastPathComponent()))
@@ -923,7 +924,8 @@ final class AppModel {
     /// - Parameter intoSubfolder: true ise `arşivadı/` alt klasörüne, false ise doğrudan klasörün içine.
     /// Var olan dosyaların üzerine yazılmaz: RAR'da otomatik yeniden adlandırılır, diğer biçimlerde atlanır.
     func quickExtract(_ urls: [URL], intoSubfolder: Bool) {
-        let archives = urls.filter { ArchiveTypes.isArchive($0) || ArchiveService.engine(for: $0) == .rar }
+        // Aynı çok parçalı RAR'ın parçaları teke indirilir: unrar her parçadan arşivin tamamını çıkarır.
+        let archives = RarVolumes.collapse(urls.filter { ArchiveTypes.isArchive($0) || ArchiveService.engine(for: $0) == .rar })
         beginQuickCommand()
         guard !archives.isEmpty else {
             alert = AlertInfo(title: String(localized: "Arşiv seçilmedi"), message: String(localized: "Seçilen öğeler arşiv dosyası değil."))
@@ -1004,7 +1006,7 @@ final class AppModel {
             sheet = .extract(ExtractRequest(archives: [archive], selectedRows: selectedRows,
                                             defaultDestination: archive.deletingLastPathComponent()))
         } else {
-            let archives = selectedArchiveFiles
+            let archives = RarVolumes.collapse(selectedArchiveFiles)
             guard let first = archives.first else { return }
             sheet = .extract(ExtractRequest(archives: archives, selectedRows: [],
                                             defaultDestination: first.deletingLastPathComponent()))
@@ -1013,7 +1015,7 @@ final class AppModel {
 
     /// Sihirbazsız hızlı çıkarma: arşivin yanına, arşiv adlı alt klasöre.
     func extractHereQuick() async {
-        let archives = isInArchive ? [archiveURL!] : selectedArchiveFiles
+        let archives = isInArchive ? [archiveURL!] : RarVolumes.collapse(selectedArchiveFiles)
         guard let first = archives.first else { return }
         let req = ExtractRequest(archives: archives, selectedRows: isInArchive ? selectedRows : [],
                                  defaultDestination: first.deletingLastPathComponent())
@@ -1026,7 +1028,7 @@ final class AppModel {
     static func baseName(of archive: URL) -> String {
         var n = archive.deletingPathExtension().lastPathComponent
         if n.lowercased().hasSuffix(".tar") { n = String(n.dropLast(4)) }
-        if let r = n.range(of: #"\.part0*1$"#, options: [.regularExpression, .caseInsensitive]) { n.removeSubrange(r) }
+        if let v = RarVolumes.volume(of: archive) { n = v.baseName }   // ad.part1.rar, ad.r00 → ad
         return n.isEmpty ? String(localized: "Çıkarılan") : n
     }
 
@@ -1034,7 +1036,7 @@ final class AppModel {
         let svc = service
         var lastDestination: URL?
 
-        for archive in req.archives {
+        for archive in RarVolumes.collapse(req.archives) {
             let listing: ArchiveListing
             var password: String?
             if archive == archiveURL, let l = self.listing {
@@ -1097,8 +1099,8 @@ final class AppModel {
     // MARK: - Sınama
 
     func runTest() async {
-        if !isInArchive, selectedArchiveFilesInOrder.count > 1 {
-            await runBatchTest(selectedArchiveFilesInOrder)
+        if !isInArchive, RarVolumes.collapse(selectedArchiveFilesInOrder).count > 1 {
+            await runBatchTest(RarVolumes.collapse(selectedArchiveFilesInOrder))
             return
         }
         let archive: URL

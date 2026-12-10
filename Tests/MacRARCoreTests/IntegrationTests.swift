@@ -166,6 +166,40 @@ final class IntegrationTests: XCTestCase {
         let listing = try await service.list(archive: first)
         XCTAssertTrue(listing.entries.contains { $0.path == "ekler/alt/src/kök.txt" }, "\(listing.entries.map { $0.path })")
         XCTAssertTrue(listing.info.isVolume)
+        // Bütün parçalardaki dosyalar listelenir; parçalara bölünen dosya tek girdidir.
+        let paths = listing.entries.map(\.path)
+        XCTAssertEqual(Set(paths).count, paths.count, "tekrarlanan girdi: \(paths)")
+        XCTAssertTrue(paths.contains("ekler/alt/src/klasör/alt/data.bin"), "\(paths)")
+        XCTAssertTrue(paths.contains("ekler/alt/src/klasör/türkçe dosya.txt"), "\(paths)")
+        XCTAssertEqual(listing.entries.first { $0.path == "ekler/alt/src/klasör/alt/data.bin" }?.size, 200_000)
+        // Sonraki parçalar da aynı tam listeyi verir.
+        let second = tmp.appendingPathComponent("vol.part2.rar")
+        let fromSecond = try await service.list(archive: RarVolumes.firstVolume(of: second))
+        XCTAssertEqual(fromSecond.entries.map(\.path), paths)
+    }
+
+    /// Bütün parçalar seçilip çıkarılınca (Finder'da sık yapılan) arşiv bir kez çıkarılmalı: kopya dosya oluşmamalı.
+    func testSelectingAllRarVolumesExtractsOnce() async throws {
+        try XCTSkipUnless(tools.canWriteRAR && tools.canReadRAR, "rar/unrar yok")
+        let src = try makeSource()
+        var opts = CompressOptions(archive: tmp.appendingPathComponent("hepsi.rar"), sources: [src])
+        opts.method = .store
+        opts.volumeSize = "50k"
+        try await service.add(opts)
+        let parts = try FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("hepsi.part") }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        XCTAssertGreaterThan(parts.count, 2)
+        let archives = RarVolumes.collapse(parts.reversed())
+        XCTAssertEqual(archives.map(\.lastPathComponent), ["hepsi.part1.rar"])
+
+        let out = tmp.appendingPathComponent("out-hepsi")
+        for a in archives {
+            try await service.extract(archive: a, selection: nil, options: ExtractOptions(destination: out, overwrite: .rename))
+        }
+        let files = try FileManager.default.subpathsOfDirectory(atPath: out.path).filter { !$0.hasSuffix("/") }
+        XCTAssertFalse(files.contains { $0.contains("(1)") }, "kopya oluştu: \(files)")
+        XCTAssertEqual(try read(out.appendingPathComponent("src/klasör/alt/data.bin")).count, 200_000)
     }
 
     // MARK: libarchive (zip / 7z / tar.gz / tar.xz / tar.zst)

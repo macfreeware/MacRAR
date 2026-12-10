@@ -14,26 +14,47 @@ final class MacRARFinderSync: FIFinderSync {
     /// Menü girdisinin yanındaki simge, o anki temanın metin renginde.
     /// Finder eklentiden gelen görüntünün `isTemplate` işaretini korumuyor (siyah çizim koyu menüde soluk gri
     /// görünüyor); bu yüzden simge her menü açılışında temaya göre açık ya da koyu renge boyanır.
+    /// Boyut noktadır (16 pt, menü yazısıyla aynı ölçek); her ekran ölçeği için ayrı piksel çizimi taşır
+    /// (16, 32, 48 px): Finder hangi ekranda gösterirse o ölçeği seçer, büyütüp küçültmez.
     private static func icon() -> NSImage? {
         guard let glyph else { return nil }
-        let dark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let dark = systemIsDark()
         let color = dark ? NSColor.white : NSColor(white: 0, alpha: 0.85)
         let points = NSSize(width: 16, height: 16)
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32, bitsPerSample: 8,
-                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = ctx
-        let rect = NSRect(x: 0, y: 0, width: 32, height: 32)   // bağlam piksel biriminde
-        glyph.draw(in: rect)
-        color.set()
-        rect.fill(using: .sourceAtop)
-        NSGraphicsContext.restoreGraphicsState()
-        rep.size = points   // 32 piksel / 16 pt: Retina'da keskin
         let image = NSImage(size: points)
-        image.addRepresentation(rep)
-        return image
+        for scale in [1, 2, 3] {
+            let px = 16 * scale
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
+                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                  let ctx = NSGraphicsContext(bitmapImageRep: rep) else { continue }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = ctx
+            let rect = NSRect(x: 0, y: 0, width: px, height: px)   // bağlam piksel biriminde
+            glyph.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            NSGraphicsContext.restoreGraphicsState()
+            rep.size = points
+            image.addRepresentation(rep)
+        }
+        return image.representations.isEmpty ? nil : image
+    }
+
+    /// Sistem şu an koyu temada mı. Eklenti sürecinin kendi görünümü, eklenti açıldıktan sonra yapılan tema
+    /// değişikliğini (ya da gün içinde otomatik geçişi) her zaman izlemeyebilir; koyu menüde siyah simge
+    /// "boş" görünür. Bu yüzden önce sistemin genel ayarı her seferinde yeniden okunur.
+    private static func systemIsDark() -> Bool {
+        CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
+        if let style = CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, kCFPreferencesAnyApplication) as? String {
+            return style.caseInsensitiveCompare("Dark") == .orderedSame
+        }
+        // Anahtar yoksa açık tema; okunamıyorsa (korumalı ortam) sürecin kendi görünümü.
+        if CFPreferencesCopyAppValue("AppleInterfaceStyleSwitchesAutomatically" as CFString, kCFPreferencesAnyApplication) != nil
+            || CFPreferencesCopyAppValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication) != nil {
+            return false
+        }
+        return NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
     override init() {

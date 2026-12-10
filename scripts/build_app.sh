@@ -43,7 +43,7 @@ EXT_BINS=()
 for arch in "${EXT_ARCHS[@]}"; do
   swiftc -O -target "$arch-apple-macos15.0" -parse-as-library -module-name MacRARFinder \
     -application-extension -framework FinderSync -framework Cocoa \
-    FinderExtension/MacRARFinderSync.swift Sources/MacRARCore/FinderIntegration.swift Sources/MacRARCore/FinderToken.swift Sources/MacRARCore/FinderState.swift \
+    FinderExtension/MacRARFinderSync.swift Sources/MacRARCore/FinderIntegration.swift Sources/MacRARCore/FinderToken.swift Sources/MacRARCore/FinderState.swift Sources/MacRARCore/RarVolumes.swift \
     -Xlinker -e -Xlinker _NSExtensionMain -o "build/MacRARFinder-$arch"
   EXT_BINS+=("build/MacRARFinder-$arch")
 done

@@ -34,6 +34,9 @@ public enum RarListParser {
 
         var block: [String: String] = [:]
         var sawArchiveLine = false
+        var sawDetails = false
+        /// Parçalara bölünmüş (önceki parçada başlayan) dosyaların girdi sırası: `lt -v` her parçada yeniden yazar.
+        var spanning: [String: Int] = [:]
         // "Archive:" satırından önceki serbest metin (UNRAR başlığı hariç) arşiv yorumudur.
         var preface: [String] = []
 
@@ -46,6 +49,16 @@ public enum RarListParser {
             let isLink = type.lowercased().contains("link")
             let flags = (block["Flags"] ?? "").lowercased()
             let crc = block["CRC32"] ?? block["BLAKE2sp"]
+            // Ratio "-->": sonraki parçada sürer; "<->": ortadaki; "<--": son parça. Devamı ayrı girdi değildir.
+            let ratio = block["Ratio"] ?? ""
+            if ratio == "<->" || ratio == "<--", let i = spanning[name] {
+                let packed = Int64(block["Packed size"] ?? "")
+                if let packed { entries[i].packedSize = (entries[i].packedSize ?? 0) + packed }
+                if let crc { entries[i].crc32 = crc }
+                if ratio == "<--" { spanning[name] = nil }
+                return
+            }
+            if ratio == "-->" { spanning[name] = entries.count }
             entries.append(ArchiveEntry(
                 path: name,
                 isDirectory: isDir,
@@ -83,6 +96,9 @@ public enum RarListParser {
                         sawArchiveLine = true
                         recognized = true
                     } else if key == "Details" {
+                        // Çok parçalı listede her parça kendi satırını yazar ("volume 2" …); ilkini koru.
+                        if sawDetails { continue }
+                        sawDetails = true
                         let parts = value.components(separatedBy: ", ")
                         info.formatName = parts.first ?? ""
                         info.flags = Array(parts.dropFirst()).map { $0.trimmingCharacters(in: .whitespaces) }

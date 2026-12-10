@@ -29,8 +29,9 @@ public final class ArchiveService: Sendable {
         case .rar:
             if tools.usesUnarForRAR { return try await listWithUnar(archive: archive, password: password) }
             guard let tool = tools.rarReader else { throw ArchiveError.toolMissing(String(localized: "unrar (ya da unar)")) }
+            // -v: çok parçalı arşivde bütün parçalar listelensin (yoksa yalnızca verilen parçadakiler gelir).
             let r = try await ProcessRunner.run(tool,
-                                                ["lt", password == nil ? "-p-" : "-p", archive.path],
+                                                ["lt", "-v", password == nil ? "-p-" : "-p", archive.path],
                                                 stdin: Self.passwordInput(password))
             let parsed = RarListParser.parse(r.text)
             if parsed.entries.isEmpty {
