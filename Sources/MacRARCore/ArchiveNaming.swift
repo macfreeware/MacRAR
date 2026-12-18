@@ -35,6 +35,14 @@ public enum ArchiveNaming {
         return sanitize(f.string(from: date))
     }
 
+    /// Ayarlardaki desen ve ayırıcı, kullanılabilir hâle getirilmiş: geçersiz desen yerine varsayılan,
+    /// tanınmayan ayırıcı yerine varsayılan. Uygulama ve Finder eklentisi aynı sonucu üretsin diye tek yerde.
+    public static func effectiveStamp(pattern: String?, separator: String?) -> (pattern: String, separator: String) {
+        let p = pattern.flatMap { isValid(pattern: $0) ? $0 : nil } ?? defaultPattern
+        let s = separator.flatMap { separators.contains($0) ? $0 : nil } ?? defaultSeparator
+        return (p, s)
+    }
+
     /// Desen boş olmayan, dosya adına uygun bir damga üretiyorsa true.
     public static func isValid(pattern: String) -> Bool {
         let t = timestamp(pattern: pattern)
@@ -48,17 +56,26 @@ public enum ArchiveNaming {
 
     /// Kaynaklardan arşiv adı tabanı: tek öğede öğenin adı (dosyada uzantısız), birden çokta üst klasör adı.
     public static func baseName(for sources: [URL]) -> String {
-        guard let first = sources.first else { return String(localized: "Arşiv") }
+        baseName(for: sources, isDirectory: { url in
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+            return isDir.boolValue
+        })
+    }
+
+    /// Aynı kural, klasör bilgisi dışarıdan verilerek (Finder eklentisi diske bakamaz; URL'nin sonundaki "/" ipucudur).
+    /// `fallback`: ad çıkarılamazsa kullanılacak ad (eklentide menü dilinde verilir).
+    public static func baseName(for sources: [URL], isDirectory: (URL) -> Bool, fallback: String? = nil) -> String {
+        let fallback = fallback ?? String(localized: "Arşiv")
+        guard let first = sources.first else { return fallback }
         var name: String
         if sources.count == 1 {
-            var isDir: ObjCBool = false
-            FileManager.default.fileExists(atPath: first.path, isDirectory: &isDir)
-            name = isDir.boolValue ? first.lastPathComponent : first.deletingPathExtension().lastPathComponent
+            name = isDirectory(first) ? first.lastPathComponent : first.deletingPathExtension().lastPathComponent
         } else {
             name = first.deletingLastPathComponent().lastPathComponent
         }
         name = sanitize(name).trimmingCharacters(in: .whitespaces)
-        return name.isEmpty || name == "/" ? String(localized: "Arşiv") : name
+        return name.isEmpty || name == "/" ? fallback : name
     }
 
     /// "klasör.rar" veya "klasör-20261009112345.rar".

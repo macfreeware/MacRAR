@@ -161,4 +161,65 @@ final class FinderIntegrationTests: XCTestCase {
                       "uygulama kapalıyken rar sonradan kurulduysa menü görünmeli")
         XCTAssertTrue(FinderState.rarCandidatePaths(home: home).contains { $0.hasSuffix("MacRAR/tools/rar/rar") })
     }
+
+    // MARK: Zaman damgalı ad menüde
+
+    func testStampedTitlesShowTheFileNameFromSettings() {
+        let date = Date(timeIntervalSince1970: 1_797_625_020)   // 2026-12-18 20:57:00 UTC
+        let tz = TimeZone.current
+        let stampText = ArchiveNaming.timestamp(pattern: "yyyy-MM-dd_HH-mm-ss", date: date, timeZone: tz)
+        let items = FinderIntegration.menuItems(for: [url("/a/Belge.txt")], prefixed: false,
+                                                stamp: ("yyyy-MM-dd_HH-mm-ss", "_"), date: date)
+        XCTAssertEqual(items.first { $0.action == .compressStamped }?.title, "“Belge_\(stampText).rar” olarak Sıkıştır")
+        XCTAssertEqual(items.first { $0.action == .compressZipStamped }?.title, "“Belge_\(stampText).zip” olarak Sıkıştır")
+        // Klasörde uzantı silinmez; birden çok öğede üst klasör adı kullanılır (uygulamadaki kural).
+        let folder = FinderIntegration.menuItems(for: [URL(fileURLWithPath: "/a/Proje.v2", isDirectory: true)],
+                                                 prefixed: false, stamp: ("yyyyMMdd", ""), date: date)
+        XCTAssertEqual(folder.first { $0.action == .compressZipStamped }?.title,
+                       "“Proje.v2\(ArchiveNaming.timestamp(pattern: "yyyyMMdd", date: date)).zip” olarak Sıkıştır")
+        let multi = FinderIntegration.menuItems(for: [url("/a/Raporlar/x.txt"), url("/a/Raporlar/y.txt")],
+                                                prefixed: false, stamp: ("yyyyMMdd", "-"), date: date)
+        XCTAssertEqual(multi.first { $0.action == .compressStamped }?.title,
+                       "“Raporlar-\(ArchiveNaming.timestamp(pattern: "yyyyMMdd", date: date)).rar” olarak Sıkıştır")
+        // Damga verilmezse eski genel başlık.
+        XCTAssertEqual(FinderIntegration.menuItems(for: [url("/a/Belge.txt")], prefixed: false)
+                        .first { $0.action == .compressStamped }?.title, "Zaman Damgalı RAR’a Sıkıştır")
+    }
+
+    func testStampedNameMatchesQuickCompressRule() {
+        let date = Date(timeIntervalSince1970: 1_797_625_020)
+        let sources = [url("/a/Belge.txt")]
+        XCTAssertEqual(FinderIntegration.stampedFileName(for: sources, stamp: ("yyyyMMddHHmmss", "-"), ext: "rar", date: date),
+                       ArchiveNaming.fileName(base: ArchiveNaming.baseName(for: sources, isDirectory: { _ in false }),
+                                              stamp: ("yyyyMMddHHmmss", "-"), ext: "rar", date: date))
+    }
+
+    func testStampSettingsRoundTripThroughFinderState() throws {
+        let home = try tempHome(); defer { try? FileManager.default.removeItem(at: home) }
+        XCTAssertTrue(FinderState.readStamp(home: home) == (ArchiveNaming.defaultPattern, ArchiveNaming.defaultSeparator))
+        FinderState.writeCanCompressRAR(true, stamp: ("yyyy-MM-dd HH.mm.ss", " "), home: home)
+        XCTAssertTrue(FinderState.readStamp(home: home) == ("yyyy-MM-dd HH.mm.ss", " "), "boşluklar korunmalı")
+        FinderState.writeCanCompressRAR(true, stamp: ("yyyyMMdd", ""), home: home)
+        XCTAssertTrue(FinderState.readStamp(home: home) == ("yyyyMMdd", ""), "boş ayırıcı")
+        XCTAssertEqual(FinderState.readMenuStyle(home: home), .submenu)
+        try "rar=1\nstamp=   \nsep=?\n".write(to: FinderState.fileURL(home: home), atomically: true, encoding: .utf8)
+        XCTAssertTrue(FinderState.readStamp(home: home) == (ArchiveNaming.defaultPattern, ArchiveNaming.defaultSeparator),
+                      "geçersiz değerler varsayılana düşmeli")
+    }
+
+    func testMenuDateIsPassedAndCheckedForAge() throws {
+        let now = Date(timeIntervalSince1970: 1_797_625_020)
+        let shown = now.addingTimeInterval(-5)
+        let u = try XCTUnwrap(FinderIntegration.commandURL(action: .compressStamped, paths: ["/a/x"], token: "k", date: shown))
+        XCTAssertEqual(FinderIntegration.menuDate(in: u, now: now), shown)
+        XCTAssertNotNil(FinderIntegration.parse(u, expectedToken: "k"), "d alanı komutu bozmamalı")
+        XCTAssertNil(FinderIntegration.menuDate(in: u, now: now.addingTimeInterval(3600)), "çok eski an kullanılmaz")
+        XCTAssertNil(FinderIntegration.menuDate(in: u, now: now.addingTimeInterval(-600)), "gelecekteki an kullanılmaz")
+        let plain = try XCTUnwrap(FinderIntegration.commandURL(action: .compress, paths: ["/a/x"], token: "k"))
+        XCTAssertNil(FinderIntegration.menuDate(in: plain, now: now))
+    }
+
+    func testOnlyDialogActionsBringMacRARToFront() {
+        XCTAssertEqual(Set(FinderAction.allCases.filter(\.needsWindow)), [.add, .open, .extractDialog])
+    }
 }

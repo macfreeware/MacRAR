@@ -30,6 +30,18 @@ public enum FinderAction: String, CaseIterable, Sendable {
     case compressZipStamped // ad-<zaman damgası>.zip
 }
 
+extension FinderAction {
+    /// Eylem MacRAR'ın penceresini gerektiriyor mu. Gerektirmeyenlerde (sıkıştırma, Buraya Çıkar…) eklenti uygulamayı
+    /// öne getirmez: MacRAR zaten açıksa ana penceresi kullanıcının önüne çıkmasın. Parola ya da uyarı gerekirse
+    /// uygulama o an kendini öne getirir.
+    public var needsWindow: Bool {
+        switch self {
+        case .add, .open, .extractDialog: return true
+        case .compress, .compressStamped, .compressZip, .compressZipStamped, .extractHere, .extractFolder: return false
+        }
+    }
+}
+
 public struct FinderMenuItem: Equatable, Sendable {
     public let action: FinderAction
     public let title: String
@@ -53,7 +65,10 @@ public enum FinderIntegration {
     /// `canCompressRAR` false ise (rar kurulu değil) RAR sıkıştırma girdileri gösterilmez; ZIP ve "Arşive Ekle…" kalır.
     /// `bundle`: menü metinlerinin çevirisi (eklenti, uygulamada seçilen dili `FinderState` üzerinden okur).
     /// `prefixed`: düz menüde her başlığın önüne "MacRAR · " eklenir; alt menüde (zaten "MacRAR" altında) eklenmez.
+    /// `stamp`: verilirse zaman damgalı girdiler oluşacak adı gösterir ("ad-20261218231700.rar" olarak Sıkıştır);
+    /// ad, `date` anına göre ve uygulamanın kullandığı kuralla (`ArchiveNaming`) üretilir.
     public static func menuItems(for urls: [URL], canCompressRAR: Bool = true, prefixed: Bool = true,
+                                 stamp: (pattern: String, separator: String)? = nil, date: Date = Date(),
                                  bundle: Bundle = .main) -> [FinderMenuItem] {
         guard !urls.isEmpty else { return [] }
         let prefix = prefixed ? "MacRAR · " : ""
@@ -78,27 +93,53 @@ public enum FinderIntegration {
         func title(_ ext: String, _ multi: String) -> String {
             urls.count == 1 ? prefix + String(localized: "“\(displayBase(urls[0])).\(ext)” olarak Sıkıştır", bundle: bundle) : prefix + multi
         }
+        func stamped(_ ext: String, _ generic: String) -> String {
+            guard let stamp else { return prefix + generic }
+            let name = stampedFileName(for: urls, stamp: stamp, ext: ext, date: date,
+                                       fallback: String(localized: "Arşiv", bundle: bundle))
+            return prefix + String(localized: "“\(name)” olarak Sıkıştır", bundle: bundle)
+        }
         var items = [FinderMenuItem(.add, prefix + String(localized: "Arşive Ekle…", bundle: bundle))]
         if canCompressRAR {
             items += [FinderMenuItem(.compress, title("rar", String(localized: "RAR’a Sıkıştır", bundle: bundle))),
-                      FinderMenuItem(.compressStamped, prefix + String(localized: "Zaman Damgalı RAR’a Sıkıştır", bundle: bundle))]
+                      FinderMenuItem(.compressStamped, stamped("rar", String(localized: "Zaman Damgalı RAR’a Sıkıştır", bundle: bundle)))]
         }
         items += [FinderMenuItem(.compressZip, title("zip", String(localized: "ZIP’e Sıkıştır", bundle: bundle))),
-                  FinderMenuItem(.compressZipStamped, prefix + String(localized: "Zaman Damgalı ZIP’e Sıkıştır", bundle: bundle))]
+                  FinderMenuItem(.compressZipStamped, stamped("zip", String(localized: "Zaman Damgalı ZIP’e Sıkıştır", bundle: bundle)))]
         return items
+    }
+
+    /// Zaman damgalı hızlı sıkıştırmanın oluşturacağı ad (uygulamadaki `quickCompress` ile aynı kural).
+    public static func stampedFileName(for urls: [URL], stamp: (pattern: String, separator: String), ext: String,
+                                       date: Date, fallback: String? = nil) -> String {
+        let base = ArchiveNaming.baseName(for: urls, isDirectory: { $0.hasDirectoryPath }, fallback: fallback)
+        return ArchiveNaming.fileName(base: base, stamp: stamp, ext: ext, date: date)
     }
 
     // MARK: Eklenti → uygulama iletişimi (özel URL)
 
-    /// `macrar://<eylem>?t=<anahtar>&p=<yol>&p=<yol>…`
-    public static func commandURL(action: FinderAction, paths: [String], token: String) -> URL? {
+    /// `macrar://<eylem>?t=<anahtar>&p=<yol>&p=<yol>…[&d=<unix saniye>]`
+    /// `date`: menüde gösterilen zaman damgalı adın anı; uygulama aynı adı üretsin diye iletilir.
+    public static func commandURL(action: FinderAction, paths: [String], token: String, date: Date? = nil) -> URL? {
         var c = URLComponents()
         c.scheme = scheme
         c.host = action.rawValue
         var items = [URLQueryItem(name: "t", value: token)]
         items += paths.map { URLQueryItem(name: "p", value: $0) }
+        if let date { items.append(URLQueryItem(name: "d", value: String(Int(date.timeIntervalSince1970)))) }
         c.queryItems = items
         return c.url
+    }
+
+    /// Komuttaki menü anı (`d`), yalnızca makulse: şimdiden en çok `maxAge` önce ve gelecekte değil (saat farkına
+    /// 1 dakika pay). Menü uzun süre açık kaldıysa ya da değer bozuksa nil: o zaman tıklama anı kullanılır.
+    public static func menuDate(in url: URL, now: Date = Date(), maxAge: TimeInterval = 600) -> Date? {
+        guard let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .first(where: { $0.name == "d" })?.value,
+              let seconds = Double(value) else { return nil }
+        let date = Date(timeIntervalSince1970: seconds)
+        let age = now.timeIntervalSince(date)
+        return age <= maxAge && age >= -60 ? date : nil
     }
 
     /// URL'yi çözer. Anahtar uyuşmazsa nil döner: web sayfaları ya da başka uygulamalar uygulamayı

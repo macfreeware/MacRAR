@@ -74,7 +74,12 @@ final class MacRARFinderSync: FIFinderSync {
             .flatMap(Bundle.init(path:)) ?? .main
         // Düzen (Ayarlar ▸ Finder ▸ Sağ tık menüsü): tek "MacRAR ▸" alt menüsü (varsayılan) ya da ayrı satırlar.
         let grouped = FinderState.readMenuStyle() == .submenu
-        let items = FinderIntegration.menuItems(for: urls, canCompressRAR: canRAR, prefixed: !grouped, bundle: bundle)
+        // Zaman damgalı girdiler oluşacak adı gösterir (Ayarlar ▸ Finder ▸ Hızlı sıkıştırma biçimi);
+        // aynı an tıklamada uygulamaya iletilir, böylece menüdeki ad ile oluşan ad aynı olur.
+        let date = Date()
+        Self.menuDate = date
+        let items = FinderIntegration.menuItems(for: urls, canCompressRAR: canRAR, prefixed: !grouped,
+                                                stamp: FinderState.readStamp(), date: date, bundle: bundle)
         let icon = Self.icon()
         let target: NSMenu
         if grouped {
@@ -98,6 +103,9 @@ final class MacRARFinderSync: FIFinderSync {
         return menu
     }
 
+    /// Son kurulan menünün anı (zaman damgalı ad bu anla gösterildi).
+    private static var menuDate: Date?
+
     @objc private func run(_ sender: NSMenuItem) {
         let actions = FinderAction.allCases
         guard actions.indices.contains(sender.tag) else {
@@ -112,11 +120,17 @@ final class MacRARFinderSync: FIFinderSync {
             NSLog("MacRARFinder: gizli anahtar okunamadı (MacRAR henüz açılmadı mı?)")
             return
         }
-        guard let url = FinderIntegration.commandURL(action: actions[sender.tag], paths: urls.map(\.path), token: token) else {
+        let action = actions[sender.tag]
+        let stamped = action == .compressStamped || action == .compressZipStamped
+        guard let url = FinderIntegration.commandURL(action: action, paths: urls.map(\.path), token: token,
+                                                     date: stamped ? Self.menuDate : nil) else {
             NSLog("MacRARFinder: komut URL'si üretilemedi")
             return
         }
-        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        let config = NSWorkspace.OpenConfiguration()
+        // Pencere gerektirmeyen işlerde MacRAR öne gelmez (açıksa ana penceresi Finder'ın önüne çıkıyordu).
+        config.activates = action.needsWindow
+        NSWorkspace.shared.open(url, configuration: config) { _, error in
             if let error { NSLog("MacRARFinder: uygulama açılamadı: \(error.localizedDescription)") }
         }
     }

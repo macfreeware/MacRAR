@@ -26,12 +26,20 @@ public enum FinderState {
     /// `rar`'ın (RAR oluşturabilen araç) varlığını, uygulamada seçilen arayüz dilini (nil: sistem dili) ve menü düzenini yazar.
     /// Klasör yoksa (uygulama henüz ilk açılış hazırlığını yapmadı ya da testler) hiçbir şey oluşturmaz. Başarıyı döndürür.
     @discardableResult
+    /// `stamp`: hızlı sıkıştırmanın zaman damgası deseni ve ayırıcısı (Ayarlar ▸ Finder); menü zaman damgalı adı gösterir.
     public static func writeCanCompressRAR(_ value: Bool, language: String? = nil, menuStyle: FinderMenuStyle = .default,
+                                           stamp: (pattern: String, separator: String)? = nil,
                                            home: URL = FinderToken.realHome()) -> Bool {
         let dir = FinderToken.directoryURL(home: home)
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { return false }
-        let data = Data(("rar=\(value ? 1 : 0)\n" + (language.map { "lang=\($0)\n" } ?? "") + "menu=\(menuStyle.rawValue)\n").utf8)
+        var text = "rar=\(value ? 1 : 0)\n" + (language.map { "lang=\($0)\n" } ?? "") + "menu=\(menuStyle.rawValue)\n"
+        if let stamp {
+            // Satır sonu içeremezler; boşluk anlamlı olduğundan okurken kırpılmaz.
+            text += "stamp=\(stamp.pattern.replacingOccurrences(of: "\n", with: ""))\n"
+            text += "sep=\(stamp.separator.replacingOccurrences(of: "\n", with: ""))\n"
+        }
+        let data = Data(text.utf8)
         return (try? data.write(to: fileURL(home: home), options: .atomic)) != nil
     }
 
@@ -66,6 +74,18 @@ public enum FinderState {
             if l.hasPrefix("menu=") { return FinderMenuStyle(rawValue: String(l.dropFirst(5))) ?? .default }
         }
         return .default
+    }
+
+    /// Hızlı sıkıştırmanın zaman damgası deseni ve ayırıcısı; yazılmamışsa ya da geçersizse varsayılanlar.
+    public static func readStamp(home: URL = FinderToken.realHome()) -> (pattern: String, separator: String) {
+        var pattern: String?, separator: String?
+        if let data = try? Data(contentsOf: fileURL(home: home)), let text = String(data: data, encoding: .utf8) {
+            for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+                if line.hasPrefix("stamp=") { pattern = String(line.dropFirst(6)) }
+                if line.hasPrefix("sep=") { separator = String(line.dropFirst(4)) }
+            }
+        }
+        return ArchiveNaming.effectiveStamp(pattern: pattern, separator: separator)
     }
 
     /// Eklentinin (uygulama çalışmasa da) bakabileceği bilinen `rar` konumları.

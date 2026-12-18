@@ -28,8 +28,14 @@ final class ProgressPanel: NSObject, NSWindowDelegate {
         p.delegate = self
         p.center()
         panel = p
-        p.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate()
+        if AppModel.shared.hasVisibleWindow() {
+            // MacRAR açık ama arkada (Finder'dan gelen iş): yalnızca panel öne çıkar, uygulama etkinleşip ana
+            // pencereyi Finder'ın önüne getirmez. Panel yüzer düzeyde olduğundan görünür kalır.
+            p.orderFrontRegardless()
+        } else {
+            p.makeKeyAndOrderFront(nil)
+            NSApplication.shared.activate()
+        }
     }
 
     func hide() {

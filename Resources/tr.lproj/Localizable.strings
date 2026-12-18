@@ -587,6 +587,7 @@
 "– %@: atlandı (parola girilmedi)" = "– %@: atlandı (parola girilmedi)";
 "‘rar’ kurulu değil: RAR arşivleri açılabilir ama oluşturulamaz ve düzenlenemez. ZIP/7Z/TAR çalışır." = "‘rar’ kurulu değil: RAR arşivleri açılabilir ama oluşturulamaz ve düzenlenemez. ZIP/7Z/TAR çalışır.";
 "“%@.%@” olarak Sıkıştır" = "“%@.%@” olarak Sıkıştır";
+"“%@” olarak Sıkıştır" = "“%@” olarak Sıkıştır";
 "“%@/” klasörüne Çıkar" = "“%@/” klasörüne Çıkar";
 "“%@” adlı bir öğe arşivde zaten var." = "“%@” adlı bir öğe arşivde zaten var.";
 "“%@” arşivinde hata bulunmadı." = "“%@” arşivinde hata bulunmadı.";

@@ -96,6 +96,9 @@ struct SettingsView: View {
             FinderMenuSection()
         }
         .formStyle(.grouped)
+        // Finder menüsündeki zaman damgalı ad bu biçimle gösterilir (eklenti finder.state'ten okur).
+        .onChange(of: stampPattern) { AppModel.shared.publishFinderState() }
+        .onChange(of: stampSeparator) { AppModel.shared.publishFinderState() }
         .frame(height: 620)   // menü düzeni önizlemeleri ve açıklama kaydırmadan görünsün
     }
 

@@ -62,6 +62,12 @@ final class AppModel {
     /// açılır ve işlem bitince uygulama kapanır.
     private(set) var quickSession = false
     @ObservationIgnored private var pendingQuickTasks = 0
+    /// Son Finder komutunun geldiği an (uygulama zaten açıkken gelenler dahil).
+    @ObservationIgnored private var lastFinderCommandAt: Date?
+    /// Finder'dan gelen bir iş sürüyor ya da az önce geldi: çıkan diyalog o işe aittir.
+    var finderWorkInProgress: Bool {
+        pendingQuickTasks > 0 || lastFinderCommandAt.map { Date().timeIntervalSince($0) < 10 } ?? false
+    }
     @ObservationIgnored private var uiWatcherStarted = false
     /// Hızlı oturum bitince çağrılır (uygulamada: çık). Testlerde varsayılan olarak hiçbir şey yapmaz.
     @ObservationIgnored var onQuickSessionEnd: () -> Void = {}
@@ -158,7 +164,7 @@ final class AppModel {
         let language = AppLanguage.saved
         let style = UserDefaults.standard.string(forKey: FinderMenuStyle.defaultsKey).flatMap(FinderMenuStyle.init(rawValue:)) ?? .default
         FinderState.writeCanCompressRAR(tools.canWriteRAR, language: language == .system ? nil : language.rawValue,
-                                        menuStyle: style)
+                                        menuStyle: style, stamp: stampSettings)
     }
 
     // MARK: - Türetilmiş durum
@@ -530,13 +536,20 @@ final class AppModel {
                 if (self.sheet != nil && !self.sheetInPanel) || self.alert != nil {
                     // Parola/diyalog/uyarı ana pencerede çıkar: pencereyi göster, ilerleme panelini kapat.
                     ProgressPanel.shared.hide()
-                    if !self.hasVisibleWindow() { self.bringToFront() }
+                    // Finder'dan gelen işler uygulamayı öne getirmez; o işten yanıt gereken bir diyalog çıkınca kullanıcı görsün.
+                    if !self.hasVisibleWindow() || (!NSApplication.shared.isActive && self.finderWorkInProgress) {
+                        self.bringToFront()
+                    }
                 } else if self.sheetInPanel {
                     // Ekle/Çıkar penceresi bağımsız pencerede açık; ana pencereye dokunma.
                     ProgressPanel.shared.hide()
                 } else if self.operation != nil {
                     // Yalnızca ilerleme: pencere yoksa (Finder komutu) küçük ilerleme paneli; varsa ana pencerenin kaplaması yeter.
-                    if self.hasVisibleWindow() { ProgressPanel.shared.hide() } else { ProgressPanel.shared.show(model: self) }
+                    // MacRAR açık ama arkadaysa Finder'dan gelen işte de panel gösterilir: ana pencere öne gelmediğinden
+                    // içindeki ilerleme görünmez.
+                    let background = !NSApplication.shared.isActive && self.finderWorkInProgress
+                    if self.hasVisibleWindow() && !background { ProgressPanel.shared.hide() }
+                    else { ProgressPanel.shared.show(model: self) }
                 } else {
                     ProgressPanel.shared.hide()
                     self.scheduleQuickSessionEnd()
@@ -570,6 +583,7 @@ final class AppModel {
 
     /// Finder komutu geldi: açılış bekleme süresi içindeyse bu bir "Finder'dan açılış"tır; ana pencere gizli kalır.
     func noteFinderCommandArrived() {
+        lastFinderCommandAt = Date()
         if inStartupGrace { launchedByFinderCommand = true }
     }
 
@@ -896,11 +910,11 @@ final class AppModel {
         case .compress:
             quickCompress(files, timestamped: false)
         case .compressStamped:
-            quickCompress(files, timestamped: true)
+            quickCompress(files, timestamped: true, date: FinderIntegration.menuDate(in: url) ?? Date())
         case .compressZip:
             quickCompress(files, timestamped: false, format: .zip)
         case .compressZipStamped:
-            quickCompress(files, timestamped: true, format: .zip)
+            quickCompress(files, timestamped: true, format: .zip, date: FinderIntegration.menuDate(in: url) ?? Date())
         case .open:
             // Kullanıcı arşivi MacRAR'da görmek istiyor: pencere açık kalsın, kendiliğinden kapanma.
             endQuickSessionTakeover()
@@ -951,14 +965,13 @@ final class AppModel {
     /// Zaman damgası ayarları (Ayarlar penceresinden).
     var stampSettings: (pattern: String, separator: String) {
         let d = UserDefaults.standard
-        let pattern = d.string(forKey: "stampPattern") ?? ArchiveNaming.defaultPattern
-        let sep = d.string(forKey: "stampSeparator") ?? ArchiveNaming.defaultSeparator
-        return (ArchiveNaming.isValid(pattern: pattern) ? pattern : ArchiveNaming.defaultPattern, sep)
+        return ArchiveNaming.effectiveStamp(pattern: d.string(forKey: "stampPattern"), separator: d.string(forKey: "stampSeparator"))
     }
 
     /// Diyalog açmadan: kaynağın yanına `ad.<uzantı>` veya `ad-<zaman damgası>.<uzantı>` oluşturur.
     /// `.zip` macOS'un yerleşik bsdtar'ını kullanır (rar gerekmez); RAR biçimi için `rar` gerekir.
-    func quickCompress(_ urls: [URL], timestamped: Bool, format: ArchiveFormat = .rar5) {
+    /// `date`: zaman damgasının anı (Finder menüsünden gelince menüde gösterilen ad aynı çıksın diye menünün anı).
+    func quickCompress(_ urls: [URL], timestamped: Bool, format: ArchiveFormat = .rar5, date: Date = Date()) {
         guard !urls.isEmpty else { return }
         beginQuickCommand()
         if format.isRAR {
@@ -969,7 +982,7 @@ final class AppModel {
                 if tools.bsdtar != nil {
                     info.message += " " + String(localized: "Bunun yerine ZIP olarak sıkıştırabilirsiniz.")
                     info.confirm = .init(label: String(localized: "ZIP olarak sıkıştır"), destructive: false) { [weak self] in
-                        self?.quickCompress(urls, timestamped: timestamped, format: .zip)
+                        self?.quickCompress(urls, timestamped: timestamped, format: .zip, date: date)
                     }
                 }
                 alert = info
@@ -982,7 +995,7 @@ final class AppModel {
         }
         let ext = format.fileExtension
         let base = ArchiveNaming.baseName(for: urls)
-        let name = ArchiveNaming.fileName(base: base, stamp: timestamped ? stampSettings : nil, ext: ext)
+        let name = ArchiveNaming.fileName(base: base, stamp: timestamped ? stampSettings : nil, ext: ext, date: date)
         let dir = urls[0].deletingLastPathComponent()
         let target = ArchiveNaming.uniqueURL(in: dir, fileName: name, ext: ext)
 

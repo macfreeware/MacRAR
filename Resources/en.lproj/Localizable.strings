@@ -576,6 +576,7 @@
 "– %@: atlandı (parola girilmedi)" = "– %@: skipped (no password entered)";
 "‘rar’ kurulu değil: RAR arşivleri açılabilir ama oluşturulamaz ve düzenlenemez. ZIP/7Z/TAR çalışır." = "‘rar’ is not installed: RAR archives can be opened but not created or edited. ZIP/7Z/TAR work.";
 "“%@.%@” olarak Sıkıştır" = "Compress to “%@.%@”";
+"“%@” olarak Sıkıştır" = "Compress to “%@”";
 "“%@/” klasörüne Çıkar" = "Extract to “%@/”";
 "“%@” adlı bir öğe arşivde zaten var." = "An item named “%@” already exists in the archive.";
 "“%@” arşivinde hata bulunmadı." = "No errors were found in “%@”.";
