@@ -61,6 +61,7 @@ final class ZipEditingModelTests: XCTestCase {
         await model.loadArchive(zip)
         XCTAssertTrue(model.isZipArchive)
         XCTAssertTrue(model.canModifyArchive)
+        XCTAssertFalse(model.isReadOnlyArchive)
         XCTAssertTrue(model.canAdd)
         XCTAssertFalse(model.canEditRARFeatures, "yorum / kurtarma kaydı / kilit yalnızca RAR")
         model.selection = [try row("kök.txt").id]
@@ -79,7 +80,10 @@ final class ZipEditingModelTests: XCTestCase {
         XCTAssertTrue(model.isInArchive)
         XCTAssertFalse(model.isZipArchive)
         XCTAssertFalse(model.canModifyArchive)
+        XCTAssertTrue(model.isReadOnlyArchive)
         XCTAssertFalse(model.canAdd)
+        model.closeArchive()
+        XCTAssertFalse(model.isReadOnlyArchive)
     }
 
     func testDropOnOpenZipOpensAddSheetForThatArchive() async throws {

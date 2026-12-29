@@ -223,6 +223,8 @@ final class AppModel {
     var canModifyZip: Bool { isZipArchive && tools.bsdtar != nil }
     /// Ekleme, silme ve yeniden adlandırma: RAR (rar gerekir) ve ZIP.
     var canModifyArchive: Bool { (isRARArchive && tools.canWriteRAR) || canModifyZip }
+    /// Yol çubuğundaki "Salt okunur" etiketi: açık arşivin içeriği değiştirilemiyor (7Z, TAR ya da rar aracı yokken RAR).
+    var isReadOnlyArchive: Bool { listing != nil && !canModifyArchive }
     /// Yorum, kurtarma kaydı, kilitleme: yalnızca RAR.
     var canEditRARFeatures: Bool { isRARArchive && tools.canWriteRAR }
 

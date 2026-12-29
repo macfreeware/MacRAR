@@ -313,7 +313,7 @@ struct PathBar: View {
             }
 
             Spacer(minLength: 0)
-            if let info = model.listing?.info { ArchiveChips(info: info, engine: model.listing?.engine) }
+            if let info = model.listing?.info { ArchiveChips(info: info, readOnly: model.isReadOnlyArchive) }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -349,7 +349,7 @@ struct PathBar: View {
 
 struct ArchiveChips: View {
     let info: ArchiveInfo
-    let engine: ArchiveEngine?
+    let readOnly: Bool
 
     var body: some View {
         HStack(spacing: 4) {
@@ -359,7 +359,7 @@ struct ArchiveChips: View {
             if info.hasRecoveryRecord { chip(String(localized: "Kurtarma kaydı"), icon: "cross.case.fill") }
             if info.isVolume { chip(String(localized: "Çok parçalı"), icon: "square.stack.3d.up.fill") }
             if info.isLocked { chip(String(localized: "Kilitli"), icon: "lock.shield.fill") }
-            if engine == .libarchive { chip(String(localized: "Salt okunur"), icon: "pencil.slash") }
+            if readOnly { chip(String(localized: "Salt okunur"), icon: "pencil.slash") }
         }
     }
 
