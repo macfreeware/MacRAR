@@ -1,7 +1,7 @@
 import Foundation
 
 /// GitLab'daki son sürümün bilgileri (`/api/v4/projects/<yol>/releases/permalink/latest`).
-public struct UpdateRelease: Sendable, Equatable {
+public struct UpdateRelease: Sendable, Equatable, Codable {
     public let version: String
     /// Yayımlandığı gibi, iki dilli sürüm notları.
     public let notes: String
@@ -59,6 +59,20 @@ public enum UpdateInfo {
         return UpdateRelease(version: version, notes: p.description ?? "",
                              page: allowed(p._links?.`self`) ?? releasesPage,
                              archive: asset(archiveName), checksum: asset(checksumName))
+    }
+
+    /// Saklanan (JSON) sürümü okur. Bağlantılar ağ yanıtındaki kurala uymuyorsa kayıt yok sayılır.
+    public static func restore(_ data: Data, allowFileURLs: Bool = false) -> UpdateRelease? {
+        guard let release = try? JSONDecoder().decode(UpdateRelease.self, from: data),
+              [release.page, release.archive, release.checksum].compactMap({ $0 })
+                .allSatisfy({ isTrusted($0) || (allowFileURLs && $0.isFileURL) }) else { return nil }
+        return release
+    }
+
+    /// Son denetimin (ya da sorunun) üzerinden bir gün geçti mi? Saat geri alındıysa gelecekteki kayıt beklenmez.
+    public static func isDue(last: Date, now: Date = Date()) -> Bool {
+        let elapsed = now.timeIntervalSince(last)
+        return elapsed < 0 || elapsed > 24 * 3600
     }
 
     /// Noktalı sürümlerin sayısal karşılaştırması: 1.10 > 1.9, 1.2.1 > 1.2.

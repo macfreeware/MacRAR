@@ -132,8 +132,6 @@ extension AppModel {
         return true
     }
 
-    static let applicationsDropTypes: [UTType] = [.macrarArchiveItem, .folder, .data]
-
     /// Kenar çubuğundaki Uygulamalar'a bırakılanlar. Önce MacRAR'ın kaydı aranır; yoksa macOS'un verdiği dosyanın adı
     /// son sürüklemeyle eşlenir. İçerik eşzamansız okunur.
     func handleApplicationsDrop(_ providers: [NSItemProvider]) -> Bool {

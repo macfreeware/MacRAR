@@ -42,6 +42,11 @@ final class AppModel {
     /// Açık arşivde bulunulan sanal klasör ("" = kök).
     var archivePath = ""
     var isLoading = false
+    /// Geri/ileri geçmişi (bkz. NavigationHistory).
+    var history = NavigationHistory()
+    var isRestoringLocation = false
+    /// Gezinme hareketleri yalnızca bu pencerede geçerli.
+    @ObservationIgnored weak var mainWindow: NSWindow?
     var folderError: String?
 
     // MARK: Görünüm
@@ -71,6 +76,8 @@ final class AppModel {
     @ObservationIgnored private var uiWatcherStarted = false
     /// Hızlı oturum bitince çağrılır (uygulamada: çık). Testlerde varsayılan olarak hiçbir şey yapmaz.
     @ObservationIgnored var onQuickSessionEnd: () -> Void = {}
+    /// Oturum bitmeden önce beklenecek kısa arka plan işi (güncelleme denetimi).
+    @ObservationIgnored var beforeQuickSessionEnd: () async -> Void = {}
     /// Kullanıcının görebildiği bir ana pencere var mı (testlerde değiştirilebilir).
     @ObservationIgnored var hasVisibleWindow: () -> Bool = {
         // Finder komutuyla açılıp gizlenen ana pencere (saydam) "görünür" sayılmaz.
@@ -216,7 +223,17 @@ final class AppModel {
 
     // MARK: - Klasör gezintisi
 
+    /// Yer değiştiren her işlem başta çağırır ve işi bitince dönen kapanışı çalıştırır: geldiği yer geçmişe eklenir.
+    private func trackNavigation() -> () -> Void {
+        let old = location
+        return { [self] in if !isRestoringLocation { history.visited(from: old, to: location) } }
+    }
+
+    func hasArchiveFolder(_ path: String) -> Bool { path.isEmpty || childrenIndex[path] != nil }
+
     func openFolder(_ url: URL) {
+        let track = trackNavigation()
+        defer { track() }
         if archiveURL != nil { clearArchiveState() }
         folderURL = url
         defaults.set(url.path, forKey: "lastFolder")
@@ -289,6 +306,8 @@ final class AppModel {
     }
 
     func enterArchivePath(_ path: String) {
+        let track = trackNavigation()
+        defer { track() }
         archivePath = path
         selection = []
         searchText = ""
@@ -313,6 +332,8 @@ final class AppModel {
         defer { isLoading = false }
         do {
             let (l, pw) = try await listWithPassword(url)
+            let track = trackNavigation()
+            defer { track() }
             archiveURL = url
             listing = l
             archiveIsZip = ArchiveService.isZIP(url)
@@ -333,6 +354,8 @@ final class AppModel {
 
     func closeArchive() {
         let was = archiveURL
+        let track = trackNavigation()
+        defer { track() }
         clearArchiveState()
         selection = []
         refreshRows()
@@ -461,6 +484,7 @@ final class AppModel {
 
     /// Pencereye sürükle-bırak.
     func handleDrop(_ urls: [URL]) {
+        let urls = urls.filter { $0.isFileURL && !$0.path.isEmpty }
         // Arşivden sürüklenip yine pencereye bırakılan öğe: kendi kopyasını arşive eklemeye çalışma.
         guard !urls.isEmpty, !urls.allSatisfy(isFromArchiveDrag) else { return }
         if isInArchive {
@@ -510,11 +534,16 @@ final class AppModel {
         guard quickSession else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(900))
-            guard quickSession, pendingQuickTasks == 0, sheet == nil, operation == nil, alert == nil, !isInArchive
-            else { return }
+            guard canEndQuickSession else { return }
+            await beforeQuickSessionEnd()
+            guard canEndQuickSession else { return }   // beklerken yeni komut gelmiş ya da kullanıcı devralmış olabilir
             quickSession = false
             onQuickSessionEnd()
         }
+    }
+
+    private var canEndQuickSession: Bool {
+        quickSession && pendingQuickTasks == 0 && sheet == nil && operation == nil && alert == nil && !isInArchive
     }
 
     /// Pencere gerektiren bir durum (diyalog, ilerleme, uyarı) oluşunca pencereyi açar; bu durumlar

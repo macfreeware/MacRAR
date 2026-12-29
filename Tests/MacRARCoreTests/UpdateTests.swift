@@ -45,6 +45,24 @@ final class UpdateTests: XCTestCase {
         XCTAssertNotNil(try UpdateInfo.parse(json(zip: "file:///tmp/MacRAR.zip"), allowFileURLs: true).archive)
     }
 
+    func testStoredReleaseRoundTripsAndRefusesOtherAddresses() throws {
+        let release = try UpdateInfo.parse(json())
+        XCTAssertEqual(UpdateInfo.restore(try JSONEncoder().encode(release)), release)
+
+        let bad = UpdateRelease(version: "9.0", notes: "", page: release.page,
+                                archive: URL(string: "https://evil.example/MacRAR.zip"), checksum: release.checksum)
+        XCTAssertNil(UpdateInfo.restore(try JSONEncoder().encode(bad)))
+        XCTAssertNil(UpdateInfo.restore(Data("bozuk".utf8)))
+    }
+
+    func testCheckIsDueOncePerDay() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(UpdateInfo.isDue(last: Date(timeIntervalSince1970: 0), now: now), "hiç denetlenmemiş")
+        XCTAssertFalse(UpdateInfo.isDue(last: now.addingTimeInterval(-23 * 3600), now: now))
+        XCTAssertTrue(UpdateInfo.isDue(last: now.addingTimeInterval(-25 * 3600), now: now))
+        XCTAssertTrue(UpdateInfo.isDue(last: now.addingTimeInterval(3600), now: now), "saat geri alınmış")
+    }
+
     func testOlderReleaseWithoutZipHasNoArchive() throws {
         let data = Data(#"{"tag_name":"v1.1.3","assets":{"links":[{"name":"MacRAR-1.1.3.pkg","url":"https://gitlab.com/x"}]}}"#.utf8)
         let r = try UpdateInfo.parse(data)

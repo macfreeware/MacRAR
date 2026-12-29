@@ -589,3 +589,15 @@
 "“.%@” için MacRAR varsayılan yapıldı." = "MacRAR is now the default for “.%@”.";
 "“Boyutu aynı” satırlarda bir tarafın CRC değeri okunamadığından içeriğin aynı olduğu doğrulanamadı." = "For “Same size” rows, the CRC of one side could not be read, so identical content could not be verified.";
 "“Ekle…” ile ilk parolanızı kaydedin." = "Save your first password with “Add…”.";
+"Yenilikleri görmek ve güncellemek için tıklayın." = "Click to see what’s new and update.";
+"“%@” kendi içine konamaz." = "“%@” can’t be placed inside itself.";
+"“%@” → %@: çıkarıldı" = "“%@” → %@: extracted";
+"%lld öğe → %@: çıkarıldı" = "%lld items → %@: extracted";
+"“%@” → %@: taşındı" = "“%@” → %@: moved";
+"%lld öğe → %@: taşındı" = "%lld items → %@: moved";
+"“%@” → %@: kopyalandı" = "“%@” → %@: copied";
+"%lld öğe → %@: kopyalandı" = "%lld items → %@: copied";
+"Taşınıyor: %@" = "Moving: %@";
+"Kopyalanıyor: %@" = "Copying: %@";
+"Geri" = "Back";
+"İleri" = "Forward";

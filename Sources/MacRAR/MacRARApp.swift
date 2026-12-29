@@ -23,7 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { AppModel.shared.reloadTools() }
         }
         AppModel.shared.onQuickSessionEnd = { NSApp.terminate(nil) }
+        AppModel.shared.beforeQuickSessionEnd = { await UpdateController.shared.waitForRunningCheck(atMost: 3) }
         AppModel.shared.startUIWatcher()
+        AppModel.shared.startNavigationGestures()
+        TableDrag.start()
         UpdateController.shared.startAutomaticChecks()
         Task { await SetupAssistant.refreshFinderExtensionAfterUpdate() }
         // Alt süreçlere yazarken kapanan boru uygulamayı düşürmesin.
@@ -200,6 +203,10 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(after: .toolbar) {
+            Button("Geri") { model.goBack() }
+                .keyboardShortcut("[").disabled(!model.canGoBack)
+            Button("İleri") { model.goForward() }
+                .keyboardShortcut("]").disabled(!model.canGoForward)
             Button("Üst Klasör") { model.goUp() }
                 .keyboardShortcut(.upArrow, modifiers: .command)
             Button("Yenile") { model.reloadCurrent() }

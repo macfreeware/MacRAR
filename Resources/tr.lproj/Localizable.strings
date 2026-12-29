@@ -601,3 +601,15 @@
 "“Boyutu aynı” satırlarda bir tarafın CRC değeri okunamadığından içeriğin aynı olduğu doğrulanamadı." = "“Boyutu aynı” satırlarda bir tarafın CRC değeri okunamadığından içeriğin aynı olduğu doğrulanamadı.";
 "“Ekle…” ile ilk parolanızı kaydedin." = "“Ekle…” ile ilk parolanızı kaydedin.";
 "… ve %lld dosya daha" = "… ve %lld dosya daha";
+"Yenilikleri görmek ve güncellemek için tıklayın." = "Yenilikleri görmek ve güncellemek için tıklayın.";
+"“%@” kendi içine konamaz." = "“%@” kendi içine konamaz.";
+"“%@” → %@: çıkarıldı" = "“%@” → %@: çıkarıldı";
+"%lld öğe → %@: çıkarıldı" = "%lld öğe → %@: çıkarıldı";
+"“%@” → %@: taşındı" = "“%@” → %@: taşındı";
+"%lld öğe → %@: taşındı" = "%lld öğe → %@: taşındı";
+"“%@” → %@: kopyalandı" = "“%@” → %@: kopyalandı";
+"%lld öğe → %@: kopyalandı" = "%lld öğe → %@: kopyalandı";
+"Taşınıyor: %@" = "Taşınıyor: %@";
+"Kopyalanıyor: %@" = "Kopyalanıyor: %@";
+"Geri" = "Geri";
+"İleri" = "İleri";

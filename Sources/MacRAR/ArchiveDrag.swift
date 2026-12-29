@@ -46,6 +46,8 @@ struct ArchiveItemRef: Codable, Transferable, Sendable {
 
 extension UTType {
     static let macrarArchiveItem = UTType(exportedAs: "local.macrar.archive-item")
+    /// Klasör listesinden sürüklenen öğenin yolu (yalnızca MacRAR içinde).
+    static let macrarFolderItem = UTType(exportedAs: "local.macrar.folder-item")
 }
 
 /// Son sürüklenip çıkarılan öğe. Herhangi bir iş parçacığından yazılır.

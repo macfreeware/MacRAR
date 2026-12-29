@@ -574,6 +574,29 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(ended, 1)
     }
 
+    func testSessionEndWaitsForBackgroundCheckAndRechecksState() async throws {
+        var ended = 0, waiting = 0, release = false
+        model.onQuickSessionEnd = { ended += 1 }
+        model.beforeQuickSessionEnd = {
+            waiting += 1
+            while !release { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        model.beginQuickCommand()
+        model.scheduleQuickSessionEnd()
+        try await waitUntil { waiting == 1 }
+        XCTAssertEqual(ended, 0, "güncelleme denetimi sürerken uygulama kapanmamalı")
+
+        model.alert = AlertInfo(title: "x", message: "y")   // beklerken yeni bir durum oluştu
+        release = true
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(ended, 0, "bekleme sonrası durum yeniden denetlenmeli")
+
+        model.alert = nil
+        model.scheduleQuickSessionEnd()
+        try await waitUntil { ended > 0 }
+        XCTAssertEqual(ended, 1)
+    }
+
     func testAddDialogKeepsSessionAliveUntilClosed() async throws {
         var ended = 0
         model.onQuickSessionEnd = { ended += 1 }

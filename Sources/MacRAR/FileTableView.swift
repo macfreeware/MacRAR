@@ -33,7 +33,7 @@ struct FileTableView: View {
     }
 
     private var folderTable: some View {
-        Table(model.rows, selection: $model.selection, sortOrder: $model.sortOrder) {
+        Table(of: Row.self, selection: $model.selection, sortOrder: $model.sortOrder) {
             TableColumn("Ad", value: \.name, comparator: .localizedStandard) { row in
                 NameCell(row: row, showLocation: false)
             }
@@ -50,6 +50,15 @@ struct FileTableView: View {
                 Text(row.modifiedText).foregroundStyle(.secondary).lineLimit(1)
             }
             .width(min: 120, ideal: 160)
+        } rows: {
+            // Satırlar kenar çubuğundaki yerlere ve Finder'a sürüklenebilir.
+            ForEach(model.rows) { row in
+                if row.isDirectory {
+                    TableRow(row).draggable(FolderFolderDrag(url: row.url ?? model.folderURL))
+                } else {
+                    TableRow(row).draggable(FolderFileDrag(url: row.url ?? model.folderURL))
+                }
+            }
         }
         .with(RowInteractions(model: model))
     }

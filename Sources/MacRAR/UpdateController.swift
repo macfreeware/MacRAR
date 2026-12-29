@@ -22,6 +22,10 @@ final class UpdateController {
     private(set) var isChecking = false
 
     @ObservationIgnored private var installTask: Task<Void, Never>?
+    @ObservationIgnored private var checkTask: Task<Outcome, Never>?
+    @ObservationIgnored private var offerTask: Task<Void, Never>?
+    @ObservationIgnored private var notifyTask: Task<Void, Never>?
+    @ObservationIgnored private var lastAttempt: Date?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -29,6 +33,12 @@ final class UpdateController {
         static let autoCheck = "updateAutoCheck"
         static let lastCheck = "updateLastCheck"
         static let skipped = "updateSkippedVersion"
+        /// Denetimde bulunan yeni sürüm ve en son ne zaman sorulduğu.
+        static let pending = "updatePendingRelease"
+        static let lastOffer = "updateLastOffer"
+        /// Bildirimi gönderilen son sürüm ve bildirim izninin en son ne zaman sorulduğu.
+        static let notified = "updateNotifiedVersion"
+        static let lastPermissionRequest = "updateNotificationAsked"
     }
 
     private var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
@@ -39,45 +49,123 @@ final class UpdateController {
 
     // MARK: Denetleme
 
-    /// Açılıştan biraz sonra ve saatte bir bakar; asıl sıklığı `checkAutomatically` belirler. Uygulama günlerce açık kalabilir.
+    /// Açılışta hemen, saatte bir ve uygulama öne gelince bakar; asıl sıklığı `checkAutomatically` belirler.
+    /// MacRAR çoğu zaman birkaç saniye açık kalır ya da Finder işi bitince kapanır; bu yüzden denetim ne beklemeye ne de
+    /// pencereye bağlıdır. Bulunan sürüm saklanır ve uygun ilk anda sorulur.
     func startAutomaticChecks() {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         #if DEBUG
         guard Updater.testURL != nil else { return }
         #endif
-        Task {
-            try? await Task.sleep(for: .seconds(6))
-            checkAutomatically()
-        }
+        UpdateNotification.shared.activate { [weak self] in self?.notificationClicked() }
+        checkAutomatically()
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkAutomatically() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkAutomatically() }
         }
     }
 
-    /// Ayar açıksa ve son denetimden bir gün geçtiyse sessizce bakar; yalnızca yeni sürüm varsa sorar.
-    /// Finder'dan başlatılan penceresiz işlerde ve iş sürerken bakılmaz: sonraki saate kalır.
+    /// Ayar açıksa ve son denetimden bir gün geçtiyse sessizce bakar; saklanan yeni sürüm varsa uygun anda sorar.
     func checkAutomatically() {
-        let model = AppModel.shared
-        guard defaults.object(forKey: Key.autoCheck) as? Bool ?? true,
-              phase == .idle, !isChecking, model.isIdleForUpdate,
-              !model.launchedByFinderCommand, model.hasVisibleWindow() else { return }
-        let last = Date(timeIntervalSince1970: defaults.double(forKey: Key.lastCheck))
-        guard Date().timeIntervalSince(last) > 24 * 3600 else { return }
+        guard autoCheckEnabled else { return }
+        let attemptedRecently = lastAttempt.map { Date().timeIntervalSince($0) < 600 } ?? false   // çevrimdışıyken sık denemesin
+        guard UpdateInfo.isDue(last: storedDate(Key.lastCheck)), !attemptedRecently else { return offerWhenPossible() }
+        lastAttempt = Date()
         Task {
-            guard case .newer(let release) = await check(), defaults.string(forKey: Key.skipped) != release.version else { return }
-            if phase == .idle, !model.quickSession { show(.offer(release)) }
+            _ = await check()
+            offerWhenPossible()
         }
+    }
+
+    /// Finder işi bitip uygulama kapanmadan önce süren denetime ve bildirime kısa bir süre tanır.
+    func waitForRunningCheck(atMost seconds: Double) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while isChecking || offerTask != nil || notifyTask != nil, Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    private var autoCheckEnabled: Bool { defaults.object(forKey: Key.autoCheck) as? Bool ?? true }
+    private func storedDate(_ key: String) -> Date { Date(timeIntervalSince1970: defaults.double(forKey: key)) }
+
+    /// Son denetimde bulunup saklanan, kurulu olandan yeni sürüm.
+    private var pendingRelease: UpdateRelease? {
+        guard let release = defaults.data(forKey: Key.pending)
+                .flatMap({ UpdateInfo.restore($0, allowFileURLs: Updater.testURL != nil) }),
+              UpdateInfo.isNewer(release.version, than: currentVersion) else { return nil }
+        return release
+    }
+
+    /// Şimdi sorulması gereken sürüm: atlanmamış ve son bir günde sorulmamış.
+    private var releaseToOffer: UpdateRelease? {
+        guard autoCheckEnabled, UpdateInfo.isDue(last: storedDate(Key.lastOffer)),
+              let release = pendingRelease,
+              defaults.string(forKey: Key.skipped) != release.version else { return nil }
+        return release
+    }
+
+    /// Kullanıcı MacRAR penceresindeyken sorar; iş ya da diyalog varsa bitmesini bekler. Finder işlerinde ve uygulama
+    /// arkadayken araya girmez: sürüm saklı kalır, uygulama bir sonraki kez öne gelince sorulur. Pencere hiç yoksa
+    /// bildirimle haber verilir.
+    private func offerWhenPossible() {
+        guard offerTask == nil else { return }
+        offerTask = Task {
+            defer { offerTask = nil }
+            let model = AppModel.shared
+            while phase == .idle, let release = releaseToOffer {
+                if !model.inStartupGrace {   // açılış nedeni (Finder komutu mu) bu süre dolunca belli olur
+                    guard model.hasVisibleWindow(), !model.launchedByFinderCommand else { return notify(release) }
+                    guard NSApp.isActive else { return }
+                    if model.isIdleForUpdate { return show(.offer(release)) }
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    /// Her sürüm için bir kez. İzin sorusu yanıtlanmadan uygulama kapanabilir; o zaman bildirim sonraki işte gönderilir
+    /// ve izin en çok günde bir kez yeniden sorulur.
+    private func notify(_ release: UpdateRelease) {
+        guard notifyTask == nil, defaults.string(forKey: Key.notified) != release.version else { return }
+        notifyTask = Task {
+            defer { notifyTask = nil }
+            let mayAsk = UpdateInfo.isDue(last: storedDate(Key.lastPermissionRequest))
+            if mayAsk { defaults.set(Date().timeIntervalSince1970, forKey: Key.lastPermissionRequest) }
+            guard await UpdateNotification.shared.isAllowed(mayAsk: mayAsk),
+                  await UpdateNotification.shared.post(version: release.version) else { return }
+            defaults.set(release.version, forKey: Key.notified)
+        }
+    }
+
+    /// Bildirime tıklandı: MacRAR öne gelir ve güncelleme penceresi açılır.
+    private func notificationClicked() {
+        AppModel.shared.endQuickSessionTakeover()
+        AppModel.shared.bringToFront()
+        if let release = pendingRelease { show(.offer(release)) }
     }
 
     enum Outcome { case upToDate, newer(UpdateRelease), failed(String) }
 
+    /// Aynı anda tek sorgu: süren denetim varken gelen istek onun sonucunu bekler.
     private func check() async -> Outcome {
+        if let checkTask { return await checkTask.value }
+        let task = Task { await fetch() }
+        checkTask = task
         isChecking = true
-        defer { isChecking = false }
+        defer { checkTask = nil; isChecking = false }
+        return await task.value
+    }
+
+    private func fetch() async -> Outcome {
         do {
             let release = try await Updater.fetchLatest()
             defaults.set(Date().timeIntervalSince1970, forKey: Key.lastCheck)
-            return UpdateInfo.isNewer(release.version, than: currentVersion) ? .newer(release) : .upToDate
+            guard UpdateInfo.isNewer(release.version, than: currentVersion) else {
+                defaults.removeObject(forKey: Key.pending)
+                return .upToDate
+            }
+            defaults.set(try? JSONEncoder().encode(release), forKey: Key.pending)
+            return .newer(release)
         } catch {
             return .failed(error.localizedDescription)
         }
@@ -86,7 +174,6 @@ final class UpdateController {
     /// Menü ve Ayarlar: sonuç her durumda söylenir.
     func checkFromMenu() {
         if case .working = phase { return UpdatePanel.shared.show(controller: self) }
-        guard !isChecking else { return }
         Task {
             switch await check() {
             case .newer(let release): show(.offer(release))
@@ -101,7 +188,6 @@ final class UpdateController {
 
     /// Hakkında: sonuç pencerenin içinde yazar; yeni sürüm varsa true döner ve güncelleme penceresi açılır.
     func checkFromAbout() async -> Bool {
-        guard !isChecking else { return false }
         aboutResult = nil
         switch await check() {
         case .newer(let release):
@@ -119,6 +205,10 @@ final class UpdateController {
 
     private func show(_ next: Phase) {
         if case .working = phase { return }
+        if case .offer = next {
+            defaults.set(Date().timeIntervalSince1970, forKey: Key.lastOffer)
+            UpdateNotification.shared.clear()
+        }
         phase = next
         UpdatePanel.shared.show(controller: self)
     }

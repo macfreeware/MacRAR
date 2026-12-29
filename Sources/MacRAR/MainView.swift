@@ -26,6 +26,8 @@ struct MainView: View {
             .with(AppAlertModifier(model: model))
             .quickLookPreview($model.previewURL)
             .dropDestination(for: URL.self) { urls, _ in
+                // Klasör listesinden sürüklenip yine pencereye bırakılan öğeyle bir şey yapma.
+                if AppModel.isOwnFolderDrag() { return false }
                 model.handleDrop(urls)
                 return true
             }
@@ -283,6 +285,13 @@ struct PathBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            ControlGroup {
+                Button { model.goBack() } label: { Image(systemName: "chevron.left") }
+                    .help("Geri").accessibilityLabel(Text("Geri")).disabled(!model.canGoBack)
+                Button { model.goForward() } label: { Image(systemName: "chevron.right") }
+                    .help("İleri").accessibilityLabel(Text("İleri")).disabled(!model.canGoForward)
+            }
+            .fixedSize()
             Button { model.goUp() } label: { Image(systemName: "chevron.up") }
                 .help(model.isInArchive && model.archivePath.isEmpty ? Text("Arşivi kapat") : Text("Üst klasör (⌘↑)"))
                 .disabled(!model.isInArchive && model.folderURL.path == "/")
@@ -449,12 +458,18 @@ struct SidebarView: View {
                     if p.url.path == "/Applications" {
                         ApplicationsPlace(place: p, model: model).tag(p.url)
                     } else {
-                        Label(p.title, systemImage: p.icon).tag(p.url)
+                        PlaceRow(place: p, model: model).tag(p.url)
                     }
                 }
             }
             Section("Aygıtlar") {
-                ForEach(volumes) { p in Label(p.title, systemImage: p.icon).tag(p.url) }
+                ForEach(volumes) { p in
+                    if p.url.path == "/" {   // başlangıç diskinin kökü salt okunur
+                        Label(p.title, systemImage: p.icon).tag(p.url)
+                    } else {
+                        PlaceRow(place: p, model: model).tag(p.url)
+                    }
+                }
             }
         }
         .listStyle(.sidebar)
@@ -474,10 +489,11 @@ private struct ApplicationsPlace: View {
             .contentShape(Rectangle())
             .background(RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(targeted ? 0.3 : 0)))
             // Düşük seviyede: içerik eşzamansız okunur, ana iş parçacığı sürüklenen dosyanın çıkarılmasını beklemez.
-            .onDrop(of: AppModel.applicationsDropTypes, isTargeted: Binding(
+            .onDrop(of: AppModel.placeDropTypes, isTargeted: Binding(
                 get: { targeted },
-                set: { targeted = $0 && model.isInArchive && !model.archivedApps.isEmpty })) { providers in
-                model.handleApplicationsDrop(providers)
+                set: { targeted = $0 && (!model.isInArchive || !model.archivedApps.isEmpty) })) { providers in
+                // Arşivdeyken yalnızca uygulama kurulur; klasör gezerken diskteki öğeler taşınır ya da kopyalanır.
+                model.isInArchive ? model.handleApplicationsDrop(providers) : model.handlePlaceDrop(providers, to: place.url)
             }
             .help(model.isInArchive && !model.archivedApps.isEmpty
                   ? Text("Arşivdeki uygulamayı kurmak için buraya sürükleyin") : Text(verbatim: ""))
@@ -591,7 +607,9 @@ struct MainWindowHider: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, model.inStartupGrace else { return }
+            guard let window else { return }
+            model.mainWindow = window
+            guard model.inStartupGrace else { return }
             // Soğuk açılış: Finder komutu gelip gelmediği anlaşılana dek pencereyi gizle, gelmediyse göster.
             model.hideMainWindow(window)
             let wait = max(0.05, AppModel.startupGrace - Date().timeIntervalSince(model.processStartedAt) + 0.05)
