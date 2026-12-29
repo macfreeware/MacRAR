@@ -178,12 +178,14 @@ final class NavigationAndDropTests: XCTestCase {
     }
 
     /// Finder ve diğer dosya yöneticileri dosya yolu ister; MacRAR'ın kendi türü de kenar çubuğu için durur.
-    func testFolderRowDragCarriesRealFileURL() throws {
+    func testFolderRowDragCarriesRealFileURL() async throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macrar-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         model.openFolder(tmp.appendingPathComponent("docs"))
+        // Klasör listesi arka planda yüklenir.
+        for _ in 0..<200 where model.rows.map(\.name) != ["ic", "b.txt"] { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertEqual(model.rows.map(\.name), ["ic", "b.txt"])
         let writers = try model.rows.map { try XCTUnwrap(model.pasteboardWriter(for: $0)) }
-        XCTAssertGreaterThan(writers.count, 1)
         pasteboard.clearContents()
         XCTAssertFalse(AppModel.isOwnFolderDrag(pasteboard))
         pasteboard.writeObjects(writers)

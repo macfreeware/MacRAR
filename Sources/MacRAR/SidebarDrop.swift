@@ -15,7 +15,7 @@ extension AppModel {
 
         if providers.contains(where: { $0.hasItemConformingToTypeIdentifier(refType) }) {
             let found = DropCollector<ArchiveItemRef>(count: providers.count) { refs in
-                AppModel.shared.extractDropped(refs, to: folder)
+                self.extractDropped(refs, to: folder)
             }
             for p in providers {
                 p.loadDataRepresentation(forTypeIdentifier: refType) { data, _ in
@@ -27,13 +27,19 @@ extension AppModel {
         let itemType = UTType.macrarFolderItem.identifier
         if providers.contains(where: { $0.hasItemConformingToTypeIdentifier(itemType) }) {
             let found = DropCollector<URL>(count: providers.count) { urls in
-                AppModel.shared.transferDropped(urls, to: folder, option: flags.contains(.option), command: flags.contains(.command))
+                self.transferDropped(urls, to: folder, option: flags.contains(.option), command: flags.contains(.command))
             }
             for p in providers {
                 p.loadDataRepresentation(forTypeIdentifier: itemType) { data, _ in
                     found.add(data.flatMap { try? JSONDecoder().decode(FolderItemRef.self, from: $0) }.map { URL(fileURLWithPath: $0.path) })
                 }
             }
+            return true
+        }
+        // Başka bir MacRAR penceresinden sürüklenende macOS yalnızca içerik türünü iletiyor; kayıt panodadır.
+        let refs = Self.draggedArchiveItems(from: NSPasteboard(name: .drag))
+        if !refs.isEmpty {
+            extractDropped(refs, to: folder)
             return true
         }
         // Finder dosyayı içerik türüyle (örn. düz metin) sunar; asıl yolu sürükleme panosundadır.
@@ -45,7 +51,7 @@ extension AppModel {
         // Kayıt gelmediyse macOS'un verdiği dosyanın adı, açık arşivde görünen satırlarla eşlenir.
         guard isInArchive, let archive = archiveURL else { return false }
         let found = DropCollector<String>(count: providers.count) { names in
-            let model = AppModel.shared
+            let model = self
             guard model.archiveURL == archive else { return }
             let wanted = Set(names.map(\.precomposedStringWithCanonicalMapping))
             let refs = model.rows.filter { wanted.contains($0.name.precomposedStringWithCanonicalMapping) }
@@ -61,13 +67,22 @@ extension AppModel {
         return true
     }
 
+    static func draggedArchiveItems(from pasteboard: NSPasteboard) -> [ArchiveItemRef] {
+        let type = NSPasteboard.PasteboardType(UTType.macrarArchiveItem.identifier)
+        return (pasteboard.pasteboardItems ?? []).compactMap { item in
+            item.data(forType: type).flatMap { try? JSONDecoder().decode(ArchiveItemRef.self, from: $0) }
+        }
+    }
+
     static func draggedFileURLs(from pasteboard: NSPasteboard) -> [URL] {
         let found = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         return found.map { ($0 as NSURL).filePathURL ?? $0 }.filter { $0.isFileURL && !$0.path.isEmpty }
     }
 
     func extractDropped(_ refs: [ArchiveItemRef], to folder: URL) {
-        Task { await extractItems(refs, to: folder) }
+        // Başka bir pencerede açık arşivden sürüklenmiş olabilir: çıkarma, arşivin açık olduğu pencerede yürür.
+        let owner = refs.first.flatMap { AppWindows.shared.model(showing: URL(fileURLWithPath: $0.archivePath)) } ?? self
+        Task { await owner.extractItems(refs, to: folder) }
     }
 
     func transferDropped(_ urls: [URL], to folder: URL, option: Bool, command: Bool) {
@@ -120,7 +135,7 @@ extension AppModel {
         let result = await perform(title, tracker: ProgressTracker(), delayed: true) {
             try await Task.detached { try FileTransfer.transfer(urls, to: folder, kind: kind) }.value
         }
-        if !isInArchive { reloadFolder() }
+        for model in AppWindows.shared.models where !model.isInArchive { model.reloadFolder() }   // kaynak başka pencere olabilir
         guard case .success(let placed) = result, let first = placed.first else { return }
         switch (kind, placed.count) {
         case (.move, 1): showNotice(String(localized: "“\(first.lastPathComponent)” → \(Self.title(of: folder)): taşındı"))

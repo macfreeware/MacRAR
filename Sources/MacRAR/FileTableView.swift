@@ -3,12 +3,13 @@ import MacRARCore
 
 /// Ad sütunu hücresi.
 struct NameCell: View {
+    let model: AppModel
     let row: Row
     let showLocation: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(nsImage: AppModel.shared.archivedAppIcon(for: row) ?? Icons.icon(for: row)).resizable().frame(width: 18, height: 18)
+            Image(nsImage: model.archivedAppIcon(for: row) ?? Icons.icon(for: row)).resizable().frame(width: 18, height: 18)
             Text(row.name).lineLimit(1).truncationMode(.middle)
             if row.isEncrypted {
                 Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
@@ -35,7 +36,7 @@ struct FileTableView: View {
     private var folderTable: some View {
         Table(of: Row.self, selection: $model.selection, sortOrder: $model.sortOrder) {
             TableColumn("Ad", value: \.name, comparator: .localizedStandard) { row in
-                NameCell(row: row, showLocation: false)
+                NameCell(model: model, row: row, showLocation: false)
             }
             .width(min: 180, ideal: 320)
             TableColumn("Boyut", value: \.sizeValue) { row in
@@ -66,7 +67,7 @@ struct FileTableView: View {
     private var archiveTable: some View {
         Table(of: Row.self, selection: $model.selection, sortOrder: $model.sortOrder) {
             TableColumn("Ad", value: \.name, comparator: .localizedStandard) { row in
-                NameCell(row: row, showLocation: !model.searchText.isEmpty)
+                NameCell(model: model, row: row, showLocation: !model.searchText.isEmpty)
             }
             .width(min: 180, ideal: 300)
             TableColumn("Boyut", value: \.sizeValue) { row in
@@ -148,6 +149,9 @@ struct RowInteractions: ViewModifier {
         } else {
             let archives = rows.filter(\.isArchiveFile)
             Button(rows[0].isDirectory ? "Klasörü Aç" : (rows[0].isArchiveFile ? "Arşivi Aç" : "Aç")) { model.open(rows[0]) }
+            if rows.count == 1, rows[0].isDirectory || rows[0].isArchiveFile, let url = rows[0].url {
+                Button("Yeni Pencerede Aç") { AppWindows.shared.openInNewWindow(url) }
+            }
             if !archives.isEmpty {
                 Button("Dosyaları Çıkar…") { model.selection = ids; model.showExtract() }
                 Button("Buraya Aç") { model.quickExtract(archives.compactMap(\.url), intoSubfolder: false) }

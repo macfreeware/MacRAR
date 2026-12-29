@@ -135,13 +135,20 @@ extension AppModel {
     /// Kenar çubuğundaki Uygulamalar'a bırakılanlar. Önce MacRAR'ın kaydı aranır; yoksa macOS'un verdiği dosyanın adı
     /// son sürüklemeyle eşlenir. İçerik eşzamansız okunur.
     func handleApplicationsDrop(_ providers: [NSItemProvider]) -> Bool {
-        guard providers.count == 1, isInArchive, !archivedApps.isEmpty else { return false }
+        // Başka bir pencerede açık arşivden sürüklendiyse uygulama o pencerede kurulur.
+        let refs = Self.draggedArchiveItems(from: NSPasteboard(name: .drag))
+        if let first = refs.first, let owner = AppWindows.shared.model(showing: URL(fileURLWithPath: first.archivePath)), owner !== self {
+            return owner.handleDropOnApplications(refs)
+        }
+        // Klasör gezerken diskteki öğeler taşınır ya da kopyalanır.
+        guard isInArchive else { return handlePlaceDrop(providers, to: applicationsFolder) }
+        guard providers.count == 1, !archivedApps.isEmpty else { return false }
         let provider = providers[0]
         let refType = UTType.macrarArchiveItem.identifier
         if provider.hasItemConformingToTypeIdentifier(refType) {
             provider.loadDataRepresentation(forTypeIdentifier: refType) { data, _ in
                 guard let data, let ref = try? JSONDecoder().decode(ArchiveItemRef.self, from: data) else { return }
-                Task { @MainActor in _ = AppModel.shared.handleDropOnApplications([ref]) }
+                Task { @MainActor in _ = self.handleDropOnApplications([ref]) }
             }
             return true
         }
@@ -150,7 +157,7 @@ extension AppModel {
         }) else { return false }
         provider.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
             guard let name = url?.lastPathComponent else { return }
-            Task { @MainActor in AppModel.shared.handleDroppedFileNamed(name) }
+            Task { @MainActor in self.handleDroppedFileNamed(name) }
         }
         return true
     }

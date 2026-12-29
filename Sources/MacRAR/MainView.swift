@@ -18,6 +18,8 @@ struct MainView: View {
             .background(MainWindowHider(model: model))
             .tint(Brand.blue)
             .onAppear {
+                AppWindows.shared.openExtraWindow = { [openWindow] in openWindow(id: "extra", value: $0) }
+                AppWindows.shared.openPrimaryWindow = { [openWindow] in openWindow(id: "main") }
                 // İlk normal açılışta Kurulum Yardımcısı; Finder'dan başlatılan hızlı işlemlerde gösterme.
                 if SetupAssistant.needsFirstRun, !SetupAssistant.consumeSkipOnce(), !model.quickSession { openWindow(id: "setup") }
             }
@@ -26,8 +28,9 @@ struct MainView: View {
             .with(AppAlertModifier(model: model))
             .quickLookPreview($model.previewURL)
             .dropDestination(for: URL.self) { urls, _ in
-                // Klasör listesinden sürüklenip yine pencereye bırakılan öğeyle bir şey yapma.
-                if AppModel.isOwnFolderDrag() { return false }
+                // MacRAR'ın listesinden sürüklenip yine aynı pencereye bırakılan öğeyle bir şey yapma. Başka penceredeki
+                // klasörden gelen dosya Finder'dan gelmiş gibi işlenir.
+                if TableDrag.isOwnDrag(droppedOn: model) { return false }
                 model.handleDrop(urls)
                 return true
             }
@@ -492,8 +495,7 @@ private struct ApplicationsPlace: View {
             .onDrop(of: AppModel.placeDropTypes, isTargeted: Binding(
                 get: { targeted },
                 set: { targeted = $0 && (!model.isInArchive || !model.archivedApps.isEmpty) })) { providers in
-                // Arşivdeyken yalnızca uygulama kurulur; klasör gezerken diskteki öğeler taşınır ya da kopyalanır.
-                model.isInArchive ? model.handleApplicationsDrop(providers) : model.handlePlaceDrop(providers, to: place.url)
+                model.handleApplicationsDrop(providers)
             }
             .help(model.isInArchive && !model.archivedApps.isEmpty
                   ? Text("Arşivdeki uygulamayı kurmak için buraya sürükleyin") : Text(verbatim: ""))
@@ -608,8 +610,8 @@ struct MainWindowHider: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            model.mainWindow = window
-            guard model.inStartupGrace else { return }
+            AppWindows.shared.attach(window, to: model)
+            guard model.isPrimary, model.inStartupGrace else { return }
             // Soğuk açılış: Finder komutu gelip gelmediği anlaşılana dek pencereyi gizle, gelmediyse göster.
             model.hideMainWindow(window)
             let wait = max(0.05, AppModel.startupGrace - Date().timeIntervalSince(model.processStartedAt) + 0.05)

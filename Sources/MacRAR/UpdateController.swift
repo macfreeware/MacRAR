@@ -116,7 +116,7 @@ final class UpdateController {
                 if !model.inStartupGrace {   // açılış nedeni (Finder komutu mu) bu süre dolunca belli olur
                     guard model.hasVisibleWindow(), !model.launchedByFinderCommand else { return notify(release) }
                     guard NSApp.isActive else { return }
-                    if model.isIdleForUpdate { return show(.offer(release)) }
+                    if AppWindows.shared.isIdleForUpdate { return show(.offer(release)) }
                 }
                 try? await Task.sleep(for: .milliseconds(500))
             }
@@ -240,7 +240,7 @@ final class UpdateController {
     // MARK: Kurma
 
     func install(_ release: UpdateRelease) {
-        guard AppModel.shared.isIdleForUpdate else { return }
+        guard AppWindows.shared.isIdleForUpdate else { return }
         phase = .working(String(localized: "Sürüm \(release.version) indiriliyor ve doğrulanıyor…"))
         installTask = Task { [weak self] in
             let app = Bundle.main.bundleURL
@@ -248,13 +248,13 @@ final class UpdateController {
                 let prepared = try await Updater.prepare(release, replacing: app, bundleID: Bundle.main.bundleIdentifier ?? "")
                 defer { prepared.discard() }
                 // İndirme sırasında yeni bir iş başladıysa bitmesi beklenir; değiştirme bu kontrolle aynı anda yapılır.
-                if !AppModel.shared.isIdleForUpdate {
+                if !AppWindows.shared.isIdleForUpdate {
                     self?.phase = .working(String(localized: "Süren işin bitmesi bekleniyor…"))
-                    while !AppModel.shared.isIdleForUpdate { try await Task.sleep(for: .milliseconds(300)) }
+                    while !AppWindows.shared.isIdleForUpdate { try await Task.sleep(for: .milliseconds(300)) }
                 }
                 try Task.checkCancellation()
                 let extensionWasOn = await AboutView.probeFinderExtension() == .enabled
-                guard AppModel.shared.isIdleForUpdate else { throw CancellationError() }
+                guard AppWindows.shared.isIdleForUpdate else { throw CancellationError() }
                 try Updater.replace(appAt: app, with: prepared)
                 prepared.discard()
                 self?.relaunch(app: app, refreshingExtension: extensionWasOn)
@@ -356,7 +356,7 @@ private struct UpdatePanelView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.1)))
             }
             let direct = controller.canInstallHere && release.archive != nil && release.checksum != nil
-            if direct, !model.isIdleForUpdate {
+            if direct, !AppWindows.shared.isIdleForUpdate {
                 Label("Süren iş ya da açık pencere bitince güncellenebilir.", systemImage: "hourglass")
                     .font(.callout).foregroundStyle(.orange)
             }
@@ -367,7 +367,7 @@ private struct UpdatePanelView: View {
                 if direct {
                     Button("Şimdi Güncelle") { controller.install(release) }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(!model.isIdleForUpdate)
+                        .disabled(!AppWindows.shared.isIdleForUpdate)
                 } else {
                     Button("İndirme Sayfasını Aç") { controller.openPage(release.page) }
                         .keyboardShortcut(.defaultAction)

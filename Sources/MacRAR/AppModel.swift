@@ -19,6 +19,8 @@ struct ExtractChoices {
 @Observable
 final class AppModel {
     static let shared = AppModel()
+    /// Kurucu çalışırken `shared`'a erişmek kilitlenir; bu, hazır olana dek nil döner.
+    private static var sharedIfReady: AppModel?
 
     // MARK: Araçlar
     var tools = ToolPaths()
@@ -42,6 +44,8 @@ final class AppModel {
     /// Açık arşivde bulunulan sanal klasör ("" = kök).
     var archivePath = ""
     var isLoading = false
+    /// Şu an açılmakta olan arşiv.
+    @ObservationIgnored private(set) var loadingArchive: URL?
     /// Geri/ileri geçmişi (bkz. NavigationHistory).
     var history = NavigationHistory()
     var isRestoringLocation = false
@@ -93,7 +97,7 @@ final class AppModel {
         switch sheet {
         case .add?, .extract?:
             // Kullanıcı uygulamayı görmüyorsa (Finder komutu): ana pencereyi açmadan bağımsız pencere. Sayfalar taşınamaz.
-            if quickSession, !hasVisibleWindow(), alert == nil {
+            if isPrimary, quickSession || AppWindows.shared.primaryClosed, !isWindowVisible, alert == nil {
                 sheetInPanel = true
                 SheetPanel.shared.show(model: self)
             } else {
@@ -102,7 +106,7 @@ final class AppModel {
         default:
             sheetInPanel = false
         }
-        if sheet == nil { SheetPanel.shared.hide() }
+        if sheet == nil, isPrimary { SheetPanel.shared.hide() }
     }
     var operation: OperationState?
     /// `perform` ile süren iş sayısı. `operation` gecikmeli işlerde ilk yarım saniye boş kalır; bu sayı boş kalmaz.
@@ -121,7 +125,12 @@ final class AppModel {
     @ObservationIgnored private var pendingSelectionURL: URL?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
+    /// Birinci pencerenin (ve Finder'dan gelen işlerin) modeli mi? Diğerleri için bkz. `AppWindows`.
+    @ObservationIgnored let isPrimary: Bool
+
     private init() {
+        isPrimary = true
+        processStartedAt = Date()
         let last = UserDefaults.standard.string(forKey: "lastFolder")
         var start = FileManager.default.homeDirectoryForCurrentUser
         if let last, FileManager.default.fileExists(atPath: last) { start = URL(fileURLWithPath: last) }
@@ -129,12 +138,41 @@ final class AppModel {
         showHidden = UserDefaults.standard.bool(forKey: "showHidden")
         reloadTools()
         reloadFolder()
+        Self.sharedIfReady = self
     }
+
+    /// Yeni pencere: `other` ile aynı klasörden başlar; araçlar ve parola yöneticisi ortaktır.
+    init(like other: AppModel) {
+        isPrimary = false
+        processStartedAt = other.processStartedAt
+        folderURL = other.folderURL
+        showHidden = other.showHidden
+        tools = other.tools
+        vault = other.vault
+        reloadFolder()
+    }
+
+    /// Yeni bir dosya açılabilir mi: açık arşiv, süren iş ya da diyalog yok.
+    func isFree(ignoringArchive: Bool) -> Bool {
+        (ignoringArchive || !isInArchive) && !isLoading && operation == nil && runningWork == 0 && sheet == nil && alert == nil
+    }
+
+    /// Bu modelin penceresi ekranda mı? Birinci pencere kapatılmış, başka pencereler açık olabilir.
+    private var isWindowVisible: Bool { hasVisibleWindow() && !(isPrimary && AppWindows.shared.primaryClosed) }
 
     /// rar'ı RARLAB'dan indirip MacRAR'ın klasörüne kurar (Kurulum Yardımcısı ve uyarı çubuğu ortak kullanır).
     /// `rarInstallProgress` nil değilse kurulum sürüyordur.
-    var rarInstallProgress: String?
-    var rarInstallMessage: String?
+    /// Kurulum bütün pencereler için ortaktır; durumu birinci modelde tutulur.
+    var rarInstallProgress: String? {
+        get { isPrimary ? ownInstallProgress : Self.shared.rarInstallProgress }
+        set { if isPrimary { ownInstallProgress = newValue } else { Self.shared.rarInstallProgress = newValue } }
+    }
+    var rarInstallMessage: String? {
+        get { isPrimary ? ownInstallMessage : Self.shared.rarInstallMessage }
+        set { if isPrimary { ownInstallMessage = newValue } else { Self.shared.rarInstallMessage = newValue } }
+    }
+    private var ownInstallProgress: String?
+    private var ownInstallMessage: String?
 
     /// Uygulama güncellenip yeniden başlatılabilir mi? Sıkıştırma, çıkarma, Finder işleri ve `rar` kurulumu sürerken ya da
     /// bir diyalog açıkken hayır: paket değişince araçlar kaybolur, açık sayfa da uygulamanın kapanmasını engeller.
@@ -163,6 +201,7 @@ final class AppModel {
         tools = ToolPaths.detect(rarOverride: defaults.string(forKey: "rarPath"),
                                  unrarOverride: defaults.string(forKey: "unrarPath"),
                                  bsdtarOverride: defaults.string(forKey: "bsdtarPath"))
+        if self === Self.sharedIfReady { for extra in AppWindows.shared.extras { extra.model.tools = tools } }
         publishFinderState()
     }
 
@@ -323,13 +362,16 @@ final class AppModel {
 
     func openArchive(_ url: URL) {
         // Çok parçalı RAR'ın sonraki bir parçası açılırsa ilk parçadan açılır (adı ve listesi tam olsun).
-        Task { await loadArchive(RarVolumes.firstVolume(of: url)) }
+        let first = RarVolumes.firstVolume(of: url)
+        loadingArchive = first
+        isLoading = true   // hemen: aynı anda gelen ikinci arşiv bu pencereyi boşta sanmasın
+        Task { await loadArchive(first) }
     }
 
     /// Arşivi okuyup oturumu başlatır (gerekirse parola sorar).
     func loadArchive(_ url: URL) async {
         isLoading = true
-        defer { isLoading = false }
+        defer { isLoading = false; loadingArchive = nil }
         do {
             let (l, pw) = try await listWithPassword(url)
             let track = trackNavigation()
@@ -544,6 +586,7 @@ final class AppModel {
 
     private var canEndQuickSession: Bool {
         quickSession && pendingQuickTasks == 0 && sheet == nil && operation == nil && alert == nil && !isInArchive
+            && AppWindows.shared.extras.isEmpty
     }
 
     /// Pencere gerektiren bir durum (diyalog, ilerleme, uyarı) oluşunca pencereyi açar; bu durumlar
@@ -566,7 +609,7 @@ final class AppModel {
                     // Parola/diyalog/uyarı ana pencerede çıkar: pencereyi göster, ilerleme panelini kapat.
                     ProgressPanel.shared.hide()
                     // Finder'dan gelen işler uygulamayı öne getirmez; o işten yanıt gereken bir diyalog çıkınca kullanıcı görsün.
-                    if !self.hasVisibleWindow() || (!NSApplication.shared.isActive && self.finderWorkInProgress) {
+                    if !self.isWindowVisible || (!NSApplication.shared.isActive && self.finderWorkInProgress) {
                         self.bringToFront()
                     }
                 } else if self.sheetInPanel {
@@ -577,7 +620,7 @@ final class AppModel {
                     // MacRAR açık ama arkadaysa Finder'dan gelen işte de panel gösterilir: ana pencere öne gelmediğinden
                     // içindeki ilerleme görünmez.
                     let background = !NSApplication.shared.isActive && self.finderWorkInProgress
-                    if self.hasVisibleWindow() && !background { ProgressPanel.shared.hide() }
+                    if self.isWindowVisible && !background { ProgressPanel.shared.hide() }
                     else { ProgressPanel.shared.show(model: self) }
                 } else {
                     ProgressPanel.shared.hide()
@@ -606,7 +649,7 @@ final class AppModel {
     /// Süreç başlangıcı. Açılış nedeni (Dock/çift tıklama ya da Finder komutu) başlangıçta bilinemez: Finder komutu birkaç
     /// yüz ms içinde gelir. Bu yüzden ana pencere ilk `startupGrace` süresince gizli tutulur; komut gelirse gizli kalır,
     /// gelmezse pencere gösterilir.
-    @ObservationIgnored let processStartedAt = Date()
+    @ObservationIgnored let processStartedAt: Date
     nonisolated static let startupGrace: TimeInterval = 1.0
     var inStartupGrace: Bool { Date().timeIntervalSince(processStartedAt) < Self.startupGrace }
 
@@ -632,13 +675,16 @@ final class AppModel {
 
     func bringToFront() {
         revealMainWindows()
+        if isPrimary, AppWindows.shared.primaryClosed { AppWindows.shared.openPrimaryWindow?() }
         if Self.isReopenable(bundleURL: Bundle.main.bundleURL) {
             let config = NSWorkspace.OpenConfiguration()
             config.activates = true
             NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
         }
         NSApplication.shared.activate()
-        for w in NSApplication.shared.windows where w.canBecomeMain {
+        // Diyalog bu modelin penceresinde çıkar; birden çok pencere varken yalnızca o öne gelir.
+        let own = AppWindows.shared.extras.isEmpty ? nil : mainWindow
+        for w in own.map({ [$0] }) ?? NSApplication.shared.windows where w.canBecomeMain {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
         }
@@ -947,8 +993,12 @@ final class AppModel {
         case .open:
             // Kullanıcı arşivi MacRAR'da görmek istiyor: pencere açık kalsın, kendiliğinden kapanma.
             endQuickSessionTakeover()
-            bringToFront()
-            openArchive(files[0])
+            if AppWindows.shared.freeModel === self, AppWindows.shared.model(showing: files[0]) == nil {
+                bringToFront()
+                openArchive(files[0])
+            } else {
+                AppWindows.shared.open(files[0])
+            }
         case .extractDialog:
             let archives = RarVolumes.collapse(files.filter { ArchiveTypes.isArchive($0) || ArchiveService.engine(for: $0) == .rar })
             guard let first = archives.first else { return }
@@ -1478,7 +1528,10 @@ final class AppModel {
         panel.directoryURL = folderURL
         panel.prompt = String(localized: "Aç")
         panel.message = String(localized: "Açılacak arşivi seçin")
-        if panel.runModal() == .OK, let url = panel.url { openArchive(url) }
+        if panel.runModal() == .OK, let url = panel.url {
+            // Açık arşivin yerine geçmez: yeni pencere.
+            if isInArchive { AppWindows.shared.open(url) } else { openArchive(url) }
+        }
     }
 
     func promptOpenFolder() {

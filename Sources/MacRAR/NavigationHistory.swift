@@ -74,16 +74,16 @@ extension AppModel {
 
     /// İzleme dörtgeninde üç parmakla kaydırma (Sistem Ayarları ▸ İzleme Dörtgeni ▸ Sayfalar arasında kaydır) ve farenin
     /// geri/ileri düğmeleri. Yalnızca ana pencerede; olay başka pencereler için olduğu gibi geçer.
-    func startNavigationGestures() {
+    static func startNavigationGestures() {
         NSEvent.addLocalMonitorForEvents(matching: [.swipe, .otherMouseUp]) { received in
             nonisolated(unsafe) let event = received   // yerel izleyici her zaman ana iş parçacığında çağrılır
             nonisolated(unsafe) var result: NSEvent? = event
             MainActor.assumeIsolated {
-                guard let window = event.window, window === AppModel.shared.mainWindow, window.attachedSheet == nil,
+                guard let window = event.window, let model = AppWindows.shared.model(for: window), window.attachedSheet == nil,
                       let back = Self.navigationDirection(type: event.type, deltaX: event.type == .swipe ? event.deltaX : 0,
                                                           button: event.type == .otherMouseUp ? event.buttonNumber : 0)
                 else { return }
-                if back { AppModel.shared.goBack() } else { AppModel.shared.goForward() }
+                if back { model.goBack() } else { model.goForward() }
                 result = nil
             }
             return result

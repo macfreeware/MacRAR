@@ -24,7 +24,9 @@ struct ArchiveDragPayload: Sendable {
         } catch {
             // Beklemeden: uygulama içi bırakmada ana iş parçacığı bu dosyayı eşzamanlı bekler; beklenirse kilitlenir.
             let archive = archive
-            Task { @MainActor in AppModel.shared.dragExtractionFailed(archive: archive, error: error) }
+            Task { @MainActor in
+                (AppWindows.shared.model(showing: archive) ?? .shared).dragExtractionFailed(archive: archive, error: error)
+            }
             throw error
         }
     }

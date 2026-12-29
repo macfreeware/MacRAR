@@ -601,3 +601,5 @@
 "Kopyalanıyor: %@" = "Copying: %@";
 "Geri" = "Back";
 "İleri" = "Forward";
+"Yeni Pencere" = "New Window";
+"Yeni Pencerede Aç" = "Open in New Window";

@@ -12,6 +12,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Finder'dan açılan dosyalar ve `macrar://` komutları (`onOpenURL` birlikte açılan dosyalardan yalnızca ilkini iletir).
+    func application(_ application: NSApplication, open urls: [URL]) { Self.open(urls) }
+
+    @MainActor private static func open(_ urls: [URL]) {
+        for url in urls {
+            if url.scheme == FinderIntegration.scheme { AppModel.shared.handleFinderURL(url) } else { AppWindows.shared.open(url) }
+        }
+    }
+
+    /// Uygulama açıkken gelen dosya olayında SwiftUI'nin temsilcisi önce kendi pencere düzenini işletiyor: birinci pencereyi
+    /// kapatıp yeniden açıyor (içindeki arşiv kapanıyor), pencerelerin sırasını değiştiriyor. Açılış bittikten sonra olay
+    /// doğrudan MacRAR'a gelir. Temsilciye ulaşılamazsa SwiftUI'nin yolu geçerli kalır.
+    @MainActor private static func takeOverOpenEvents() {
+        let selector = #selector(NSApplicationDelegate.application(_:open:))
+        guard let delegate = NSApp.delegate, let cls = object_getClass(delegate),
+              let method = class_getInstanceMethod(cls, selector) else { return }
+        let block: @convention(block) (AnyObject, NSApplication, NSArray) -> Void = { _, _, urls in
+            let urls = urls.compactMap { $0 as? URL }
+            MainActor.assumeIsolated { open(urls) }
+        }
+        class_replaceMethod(cls, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method))
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppLanguage.atLaunch = .saved
         // Finder'dan başlatılan hızlı işlemler: pencere yalnızca gerekirse açılır, iş bitince uygulama kapanır.
@@ -25,7 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.onQuickSessionEnd = { NSApp.terminate(nil) }
         AppModel.shared.beforeQuickSessionEnd = { await UpdateController.shared.waitForRunningCheck(atMost: 3) }
         AppModel.shared.startUIWatcher()
-        AppModel.shared.startNavigationGestures()
+        AppModel.startNavigationGestures()
+        AppWindows.shared.start()
+        Self.takeOverOpenEvents()
         TableDrag.start()
         UpdateController.shared.startAutomaticChecks()
         Task { await SetupAssistant.refreshFinderExtensionAfterUpdate() }
@@ -55,17 +80,24 @@ struct MacRARApp: App {
     }
 
     var body: some Scene {
-        // Tek pencere: arşiv dosyasıyla açılışta da ikinci bir pencere oluşmaz.
+        // Birinci pencere. Açılan dosyanın hangi pencereye gideceğine `AppWindows` karar verir.
         Window("MacRAR", id: "main") {
             MainView(model: .shared)
                 .frame(minWidth: 880, minHeight: 540)
-                .onOpenURL { url in
-                    if url.scheme == FinderIntegration.scheme { AppModel.shared.handleFinderURL(url) }
-                    else { AppModel.shared.handleOpen([url]) }
-                }
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])   // açık pencere yeniden oluşturulmasın
         }
         .defaultSize(width: 1120, height: 720)
-        .commands { AppCommands(model: .shared) }
+        .handlesExternalEvents(matching: ["*"])
+        .commands { AppCommands() }
+
+        // Sonraki pencereler (⌘N, açık arşiv varken açılan ikinci arşiv): her biri kendi modeliyle.
+        WindowGroup("MacRAR", id: "extra", for: UUID.self) { $id in
+            ExtraWindowView(id: id)
+        }
+        .defaultSize(width: 1120, height: 720)
+        .handlesExternalEvents(matching: [])
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         // "MacRAR Hakkında": uygulama menüsünden açılır; açılışta gösterilmez.
         Window("MacRAR Hakkında", id: "about") {
@@ -122,7 +154,8 @@ struct SetupCommand: View {
 }
 
 struct AppCommands: Commands {
-    let model: AppModel
+    /// Komutlar öndeki pencereye uygulanır.
+    private var model: AppModel { AppWindows.shared.active }
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -135,6 +168,8 @@ struct AppCommands: Commands {
             UninstallCommand()
         }
         CommandGroup(replacing: .newItem) {
+            Button("Yeni Pencere") { AppWindows.shared.newWindow() }
+                .keyboardShortcut("n")
             Button("Arşiv Aç…") { model.promptOpenArchive() }
                 .keyboardShortcut("o")
             Button("Klasör Aç…") { model.promptOpenFolder() }

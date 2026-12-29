@@ -8,13 +8,22 @@ import UniformTypeIdentifiers
 /// sürüklemesi (kenar çubuğu için yeterli) geçerli kalır.
 enum TableDrag {
     @MainActor private static var hooked: Set<ObjectIdentifier> = []
+    /// Son sürüklemenin başladığı pencere.
+    @MainActor static weak var source: AppModel?
+
+    /// Süren sürükleme MacRAR'ın listesinden mi ve bu pencerede yok mu sayılmalı? Arşivdeki öğe pencereye bırakılamaz
+    /// (kenar çubuğuna ya da Finder'a bırakılır); klasördeki dosya ise başka bir penceredeki arşive eklenebilir.
+    @MainActor static func isOwnDrag(droppedOn model: AppModel, pasteboard: NSPasteboard = NSPasteboard(name: .drag)) -> Bool {
+        if pasteboard.types?.contains(NSPasteboard.PasteboardType(UTType.macrarArchiveItem.identifier)) == true { return true }
+        return AppModel.isOwnFolderDrag(pasteboard) && (source == nil || source === model)
+    }
 
     /// Sürükleme fare düğmesine basmakla başlar; tablo o anda hazırlanır (SwiftUI tabloyu istediği an yenileyebilir).
     static func start() {
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { received in
             nonisolated(unsafe) let event = received   // yerel izleyici her zaman ana iş parçacığında çağrılır
             MainActor.assumeIsolated {
-                guard let window = event.window, window === AppModel.shared.mainWindow,
+                guard let window = event.window, AppWindows.shared.model(for: window) != nil,
                       let frame = window.contentView?.superview else { return }
                 var view = frame.hitTest(event.locationInWindow)
                 while let v = view, !(v is NSTableView) { view = v.superview }
@@ -24,9 +33,13 @@ enum TableDrag {
         }
     }
 
+    @MainActor private static func model(for table: NSTableView) -> AppModel? {
+        table.window.flatMap { AppWindows.shared.model(for: $0) }
+    }
+
     /// Kenar çubuğu da bir tablodur ama tek sütunludur.
     @MainActor private static func isFileTable(_ table: NSTableView) -> Bool {
-        table.window === AppModel.shared.mainWindow && table.numberOfColumns > 1
+        model(for: table) != nil && table.numberOfColumns > 1
     }
 
     @MainActor private static func prepare(_ table: NSTableView) {
@@ -61,8 +74,8 @@ enum TableDrag {
     }
 
     @MainActor private static func writer(_ table: NSTableView, row: Int) -> NSPasteboardWriting? {
-        let model = AppModel.shared
-        guard isFileTable(table), table.numberOfRows == model.rows.count, model.rows.indices.contains(row) else { return nil }
+        guard isFileTable(table), let model = model(for: table), table.numberOfRows == model.rows.count, model.rows.indices.contains(row) else { return nil }
+        source = model
         return model.pasteboardWriter(for: model.rows[row])
     }
 }
